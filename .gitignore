@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Django and local configuration
+.env
+.env.*
+!.env.example
+*.sqlite3
+*.sqlite3-journal
+*.db
+staticfiles/
+
+# Uploaded data and generated files
+media/*
+!media/.gitkeep
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+logs/
+
+# Tooling and editor files
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.vscode/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Test coverage
+.coverage
+htmlcov/
+
+# SQLite temporary files
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Other IDE files
+.idea/

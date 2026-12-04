@@ -1,0 +1,122 @@
+{% extends "dashboard/layout.html" %}
+{% load humanize %}
+
+{% block title %}Settings | DataPilot AI{% endblock %}
+
+{% block dashboard_content %}
+<section class="dashboard-welcome settings-heading">
+  <div>
+    <p class="dashboard-eyebrow">ACCOUNT & WORKSPACE</p>
+    <h1>Settings</h1>
+    <p>Manage your profile, security, preferences, and DataPilot AI workspace.</p>
+  </div>
+</section>
+
+<section class="settings-grid">
+  <article class="content-card settings-card" id="profile-information">
+    <div class="section-heading">
+      <div><h2>Profile information</h2><p>Update the name and email shown on your account.</p></div>
+    </div>
+    <form method="post" class="settings-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="profile">
+      {% if profile_form.non_field_errors %}<div class="settings-errors" role="alert">{{ profile_form.non_field_errors }}</div>{% endif %}
+      {% for field in profile_form %}
+        <div class="settings-field">
+          {{ field.label_tag }}{{ field }}
+          {% for error in field.errors %}<p class="settings-error" role="alert">{{ error }}</p>{% endfor %}
+        </div>
+      {% endfor %}
+      <button class="primary-action" type="submit">Save profile</button>
+    </form>
+  </article>
+
+  <article class="content-card settings-card">
+    <div class="section-heading">
+      <div><h2>Account security</h2><p>Confirm your current password before choosing a new one.</p></div>
+    </div>
+    <form method="post" class="settings-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="password">
+      {% if password_form.non_field_errors %}<div class="settings-errors" role="alert">{{ password_form.non_field_errors }}</div>{% endif %}
+      {% for field in password_form %}
+        <div class="settings-field">
+          {{ field.label_tag }}{{ field }}
+          {% if field.help_text %}<small>{{ field.help_text|safe }}</small>{% endif %}
+          {% for error in field.errors %}<p class="settings-error" role="alert">{{ error }}</p>{% endfor %}
+        </div>
+      {% endfor %}
+      <button class="primary-action" type="submit">Change password</button>
+    </form>
+  </article>
+
+  <article class="content-card settings-card">
+    <div class="section-heading">
+      <div><h2>Application preferences</h2><p>These defaults are used by your analysis and report workspaces.</p></div>
+    </div>
+    <form method="post" class="settings-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="preferences">
+      {% if preferences_form.non_field_errors %}<div class="settings-errors" role="alert">{{ preferences_form.non_field_errors }}</div>{% endif %}
+      {% for field in preferences_form %}
+        <div class="settings-field">
+          {{ field.label_tag }}{{ field }}
+          {% for error in field.errors %}<p class="settings-error" role="alert">{{ error }}</p>{% endfor %}
+        </div>
+      {% endfor %}
+      <button class="primary-action" type="submit">Save preferences</button>
+    </form>
+  </article>
+
+  <article class="content-card settings-card settings-ai-card">
+    <div class="section-heading">
+      <div><h2>AI configuration</h2><p>Credentials are managed by the server and are never displayed here.</p></div>
+    </div>
+    <dl class="settings-status-list">
+      <div><dt>Groq configuration</dt><dd>{% if assistant_status and assistant_status.configured %}Configured{% elif assistant_status %}Not configured{% else %}Status unavailable{% endif %}</dd></div>
+      <div><dt>Configured model</dt><dd>{% if assistant_status %}{{ assistant_status.model }}{% else %}Unavailable{% endif %}</dd></div>
+      <div><dt>Analytics API</dt><dd>{% if api_connected %}Connected{% else %}Offline{% endif %}</dd></div>
+      <div><dt>Connection test</dt><dd>A live provider request runs only when you choose Test Connection.</dd></div>
+    </dl>
+    {% if not assistant_status %}
+      <p class="settings-note" role="status">The AI status service could not be reached. Check that the private FastAPI service is running.</p>
+    {% elif not assistant_status.configured %}
+      <p class="settings-note">Configure GROQ_API_KEY in the server environment to enable AI responses. No API key is shown or editable here.</p>
+    {% endif %}
+    <form method="post" class="settings-form-inline">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="test_ai">
+      <button class="secondary-action" type="submit">Test Connection</button>
+      <span class="settings-note">Uses a short, non-dataset test request.</span>
+    </form>
+  </article>
+
+  <article class="content-card settings-card">
+    <div class="section-heading">
+      <div><h2>Storage and data management</h2><p>Counts include records owned by your signed-in account.</p></div>
+    </div>
+    <dl class="settings-resource-list">
+      <div><dt><a href="{% url 'datasets:list' %}">Uploaded datasets</a></dt><dd>{{ resource_counts.datasets }}</dd></div>
+      <div><dt><a href="{% url 'dashboard:cleaning' %}">Cleaned dataset versions</a></dt><dd>{{ resource_counts.cleaned_versions }}</dd></div>
+      <div><dt><a href="{% url 'dashboard:exploration' %}">Completed analyses</a></dt><dd>{{ resource_counts.analyses }}</dd></div>
+      <div><dt><a href="{% url 'dashboard:visualizations' %}">Saved visualizations</a></dt><dd>{{ resource_counts.visualizations }}</dd></div>
+      <div><dt><a href="{% url 'dashboard:assistant' %}">AI conversations</a></dt><dd>{{ resource_counts.conversations }}</dd></div>
+      <div><dt><a href="{% url 'reports:workspace' %}">Generated reports</a></dt><dd>{{ resource_counts.reports }}</dd></div>
+    </dl>
+    <p class="settings-storage">Recorded storage for {{ storage_scope|lower }}: <strong>{{ storage_bytes|filesizeformat }}</strong>. Generated report files are not included.</p>
+  </article>
+
+  <article class="content-card settings-card settings-about-card">
+    <div class="section-heading">
+      <div><h2>About DataPilot AI</h2><p>Intelligent data analytics platform · Version 1.0.0</p></div>
+    </div>
+    <p class="settings-about-copy">Upload and prepare tabular data, explore verified statistical summaries, create interactive charts, ask dataset-grounded questions, and generate downloadable reports.</p>
+    <dl class="settings-status-list">
+      <div><dt>Technology</dt><dd>Django · FastAPI · SQLite · Pandas · NumPy · Plotly · OpenPyXL · ReportLab · Groq</dd></div>
+      <div><dt>Supported input</dt><dd>CSV and XLSX workbooks</dd></div>
+      <div><dt>Supported reports</dt><dd>PDF and XLSX</dd></div>
+      <div><dt>Limitations</dt><dd>AI answers may be incomplete; verify important conclusions. Completeness measures non-missing cells only and does not establish accuracy, validity, consistency, or machine-learning suitability.</dd></div>
+    </dl>
+  </article>
+</section>
+{% endblock %}

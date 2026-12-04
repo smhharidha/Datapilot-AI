@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Create account | DataPilot AI{% endblock %}
+{% block body_class %}auth-body{% endblock %}
+
+{% block content %}
+<main class="auth-page">
+  <a class="auth-brand" href="{% url 'dashboard:home' %}">
+    <span class="brand-mark" aria-hidden="true">D</span>
+    <span>DataPilot <span>AI</span></span>
+  </a>
+  <section class="auth-card" aria-labelledby="register-title">
+    <div class="auth-heading">
+      <p class="auth-kicker">YOUR ANALYTICS WORKSPACE</p>
+      <h1 id="register-title">Create your account</h1>
+      <p>Set up your personal DataPilot workspace.</p>
+    </div>
+    <form method="post" class="auth-form" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="form-alert" role="alert">{{ form.non_field_errors }}</div>
+      {% endif %}
+      <div class="form-field">
+        <label for="{{ form.full_name.id_for_label }}">Full name</label>
+        <input id="{{ form.full_name.id_for_label }}" name="{{ form.full_name.html_name }}" value="{{ form.full_name.value|default_if_none:'' }}" autocomplete="name" required {% if form.full_name.errors %}aria-invalid="true"{% endif %}>
+        {% for error in form.full_name.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="form-field">
+        <label for="{{ form.username.id_for_label }}">Username</label>
+        <input id="{{ form.username.id_for_label }}" name="{{ form.username.html_name }}" value="{{ form.username.value|default_if_none:'' }}" autocomplete="username" required {% if form.username.errors %}aria-invalid="true"{% endif %}>
+        {% for error in form.username.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="form-field">
+        <label for="{{ form.email.id_for_label }}">Email address</label>
+        <input id="{{ form.email.id_for_label }}" type="email" name="{{ form.email.html_name }}" value="{{ form.email.value|default_if_none:'' }}" autocomplete="email" required {% if form.email.errors %}aria-invalid="true"{% endif %}>
+        {% for error in form.email.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="form-field">
+        <label for="{{ form.password.id_for_label }}">Password</label>
+        <div class="password-control">
+          <input id="{{ form.password.id_for_label }}" type="password" name="{{ form.password.html_name }}" autocomplete="new-password" required {% if form.password.errors %}aria-invalid="true"{% endif %}>
+          <button class="password-toggle" type="button" data-password-toggle="id_password" aria-label="Show password" aria-pressed="false">Show</button>
+        </div>
+        {% for error in form.password.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
+        <p class="field-hint">Use a strong password that is not easy to guess.</p>
+      </div>
+      <div class="form-field">
+        <label for="{{ form.confirm_password.id_for_label }}">Confirm password</label>
+        <div class="password-control">
+          <input id="{{ form.confirm_password.id_for_label }}" type="password" name="{{ form.confirm_password.html_name }}" autocomplete="new-password" required {% if form.confirm_password.errors %}aria-invalid="true"{% endif %}>
+          <button class="password-toggle" type="button" data-password-toggle="id_confirm_password" aria-label="Show confirm password" aria-pressed="false">Show</button>
+        </div>
+        {% for error in form.confirm_password.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
+      </div>
+      <button class="auth-submit" type="submit">Create account</button>
+    </form>
+    <p class="auth-switch">Already have an account? <a href="{% url 'accounts:login' %}">Sign in</a></p>
+  </section>
+  <p class="auth-footer"><a href="{% url 'dashboard:home' %}">← Back to DataPilot AI</a></p>
+</main>
+{% endblock %}
+
+{% block extra_scripts %}<script src="{% static 'js/auth.js' %}" defer></script>{% endblock %}

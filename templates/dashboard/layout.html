@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block body_class %}dashboard-body{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell">
+  <button class="sidebar-backdrop" type="button" data-sidebar-close aria-label="Close navigation"></button>
+  <aside class="sidebar" id="dashboard-sidebar" aria-label="Dashboard navigation">
+    <a class="sidebar-brand" href="{% url 'dashboard:overview' %}">
+      <span class="brand-mark" aria-hidden="true">D</span>
+      <span>DataPilot <span>AI</span></span>
+    </a>
+    <p class="nav-caption">WORKSPACE</p>
+    <nav class="sidebar-nav">
+      <a class="nav-item {% if active_section == 'overview' %}is-active{% endif %}" href="{% url 'dashboard:overview' %}">
+        <span class="nav-icon" aria-hidden="true">◫</span><span>Overview</span>
+      </a>
+      <a class="nav-item {% if active_section == 'datasets' %}is-active{% endif %}" href="{% url 'datasets:list' %}">
+        <span class="nav-icon" aria-hidden="true">▤</span><span>My Datasets</span>
+      </a>
+      <a class="nav-item {% if active_section == 'cleaning' %}is-active{% endif %}" href="{% url 'dashboard:cleaning' %}">
+        <span class="nav-icon" aria-hidden="true">⌁</span><span>Data Cleaning</span>
+      </a>
+      <a class="nav-item {% if active_section == 'exploration' %}is-active{% endif %}" href="{% url 'dashboard:exploration' %}">
+        <span class="nav-icon" aria-hidden="true">⌕</span><span>Exploratory Analysis</span>
+      </a>
+      <a class="nav-item {% if active_section == 'visualizations' %}is-active{% endif %}" href="{% url 'dashboard:visualizations' %}">
+        <span class="nav-icon" aria-hidden="true">▥</span><span>Visualizations</span>
+      </a>
+      <a class="nav-item {% if active_section == 'assistant' %}is-active{% endif %}" href="{% url 'dashboard:assistant' %}">
+        <span class="nav-icon" aria-hidden="true">✧</span><span>AI Data Assistant</span>
+      </a>
+      <a class="nav-item {% if active_section == 'reports' %}is-active{% endif %}" href="{% url 'reports:workspace' %}">
+        <span class="nav-icon" aria-hidden="true">▧</span><span>Reports</span>
+      </a>
+    </nav>
+    <p class="nav-caption nav-caption-settings">PREFERENCES</p>
+    <nav class="sidebar-nav">
+      <a class="nav-item {% if active_section == 'settings' %}is-active{% endif %}" href="{% url 'accounts:settings' %}"{% if active_section == 'settings' %} aria-current="page"{% endif %}>
+        <span class="nav-icon" aria-hidden="true">⚙</span><span>Settings</span>
+      </a>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="sidebar-plan"><span class="plan-glyph">✦</span><span><strong>Welcome aboard</strong><small>Your workspace is ready.</small></span></div>
+      <div class="sidebar-profile" data-profile-widget>
+        <button class="sidebar-profile-trigger" type="button" data-profile-toggle aria-controls="profile-popover" aria-expanded="false" aria-haspopup="dialog" aria-label="Open profile options for {{ display_name }}">
+          <span class="sidebar-profile-avatar">
+            {% if has_profile_photo %}
+              <img src="{% url 'accounts:profile_photo_file' %}" alt="">
+            {% else %}
+              <span aria-hidden="true">{{ display_name|first|upper }}</span>
+            {% endif %}
+          </span>
+          <span class="sidebar-profile-copy"><strong>{{ display_name }}</strong></span>
+          <span class="sidebar-profile-chevron" aria-hidden="true">⌄</span>
+        </button>
+        <section class="profile-popover" id="profile-popover" role="dialog" aria-labelledby="profile-popover-title" hidden>
+          <div class="profile-popover-heading">
+            <div class="profile-popover-avatar">
+              <img data-profile-photo-preview {% if not has_profile_photo %}hidden{% else %}src="{% url 'accounts:profile_photo_file' %}"{% endif %} alt="">
+              <span data-profile-photo-initial {% if has_profile_photo %}hidden{% endif %} aria-hidden="true">{{ display_name|first|upper }}</span>
+            </div>
+            <div class="profile-popover-identity">
+              <h2 id="profile-popover-title">{{ display_name }}</h2>
+              <p>Manage your profile</p>
+            </div>
+            <button class="profile-popover-close" type="button" data-profile-close aria-label="Close profile options">×</button>
+          </div>
+          <form class="profile-photo-form" method="post" enctype="multipart/form-data" action="{% url 'accounts:update_profile_photo' %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="upload_photo">
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <label class="profile-photo-label" for="profile-photo-input">{% if has_profile_photo %}Change profile photo{% else %}Upload profile photo{% endif %}</label>
+            <input class="profile-photo-input" id="profile-photo-input" type="file" name="photo" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required data-profile-photo-input>
+            <p class="profile-photo-help" data-profile-photo-status role="status">Choose an image to preview before saving. JPG, PNG, or WebP up to 5 MB.</p>
+            <button class="profile-photo-save" type="submit" disabled data-profile-photo-submit>Save photo</button>
+          </form>
+          {% if has_profile_photo %}
+            <form class="profile-photo-remove" method="post" action="{% url 'accounts:update_profile_photo' %}">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="remove_photo">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button type="submit">Remove profile photo</button>
+            </form>
+          {% endif %}
+          <a class="profile-edit-link" href="{% url 'accounts:settings' %}#profile-information">Edit profile</a>
+        </section>
+      </div>
+      <form method="post" action="{% url 'accounts:logout' %}">
+        {% csrf_token %}
+        <button class="nav-item logout-link" type="submit"><span class="nav-icon" aria-hidden="true">↪</span><span>Logout</span></button>
+      </form>
+    </div>
+  </aside>
+
+  <div class="dashboard-main">
+    <header class="dashboard-header">
+      <button class="mobile-menu-button" type="button" data-sidebar-toggle aria-controls="dashboard-sidebar" aria-expanded="false" aria-label="Open navigation">
+        <span></span><span></span><span></span>
+      </button>
+      <div class="header-brand-mobile">
+        <span class="brand-mark" aria-hidden="true">D</span><span>DataPilot <b>AI</b></span>
+      </div>
+      <div class="header-status">
+        <span class="api-dot {% if api_connected %}is-online{% else %}is-offline{% endif %}"></span>
+        <span>Analytics API</span>
+        <strong class="{% if api_connected %}status-online{% else %}status-offline{% endif %}">{% if api_connected %}Connected{% else %}Offline{% endif %}</strong>
+      </div>
+      <div class="header-user">
+        <span class="header-greeting">Welcome, <strong>{{ display_name }}</strong></span>
+        <a class="profile-avatar" href="{% url 'accounts:settings' %}#profile-information" aria-label="Profile settings">
+          {% if has_profile_photo %}
+            <img src="{% url 'accounts:profile_photo_file' %}" alt="">
+          {% else %}
+            <span aria-hidden="true">{{ display_name|first|upper }}</span>
+          {% endif %}
+        </a>
+      </div>
+    </header>
+
+    <main class="dashboard-content">
+      {% if messages %}
+        <div class="flash-messages" aria-live="polite">
+          {% for message in messages %}
+            <p class="flash-message {{ message.tags }}"{% if "error" in message.tags %} role="alert"{% else %} role="status"{% endif %}>{{ message }}</p>
+          {% endfor %}
+        </div>
+      {% endif %}
+      {% block dashboard_content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}<script src="{% static 'js/dashboard.js' %}?v=20261204-profile-sidebar" defer></script>{% if active_section == 'reports' %}<script src="{% static 'js/reports.js' %}" defer></script>{% endif %}{% endblock %}

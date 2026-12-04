@@ -1,0 +1,36 @@
+<div class="table-wrap">
+  <table class="data-table eda-table eda-wide-table">
+    <thead>
+      <tr>
+        <th>Column</th><th>Count</th><th>Mean</th><th>Median</th><th>Mode</th>
+        <th>Minimum</th><th>Maximum</th><th>Range</th><th>Sum</th>
+        <th>Std. dev.</th><th>Variance</th><th>Q1</th><th>Q3</th>
+        <th>IQR</th><th>Skewness</th><th>Kurtosis</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in statistics %}
+        <tr>
+          <td>{{ item.column }}{% if item.is_identifier %}<small>Likely identifier</small>{% endif %}</td>
+          <td>{{ item.count }}</td>
+          <td>{{ item.mean|default_if_none:"—"|floatformat:3 }}</td>
+          <td>{{ item.median|default_if_none:"—"|floatformat:3 }}</td>
+          <td>{{ item.mode|default_if_none:"—" }}</td>
+          <td>{{ item.minimum|default_if_none:"—"|floatformat:3 }}</td>
+          <td>{{ item.maximum|default_if_none:"—"|floatformat:3 }}</td>
+          <td>{{ item.range|default_if_none:"—"|floatformat:3 }}</td>
+          <td>{{ item.sum|default_if_none:"—"|floatformat:3 }}</td>
+          <td>{{ item.standard_deviation|default_if_none:"—"|floatformat:3 }}</td>
+          <td>{{ item.variance|default_if_none:"—"|floatformat:3 }}</td>
+          <td>{{ item.q1|default_if_none:"—"|floatformat:3 }}</td>
+          <td>{{ item.q3|default_if_none:"—"|floatformat:3 }}</td>
+          <td>{{ item.iqr|default_if_none:"—"|floatformat:3 }}</td>
+          <td>{{ item.skewness|default_if_none:"—"|floatformat:3 }}</td>
+          <td>{{ item.kurtosis|default_if_none:"—"|floatformat:3 }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="16">No numerical columns are available for descriptive statistics.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

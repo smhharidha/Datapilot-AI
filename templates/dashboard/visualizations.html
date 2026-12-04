@@ -1,0 +1,325 @@
+{% extends "dashboard/layout.html" %}
+{% load static %}
+
+{% block title %}Visualizations | DataPilot AI{% endblock %}
+
+{% block dashboard_content %}
+<section class="dashboard-welcome visualization-heading">
+  <div>
+    <p class="dashboard-eyebrow">DATA STORYTELLING</p>
+    <h1>Interactive visualizations</h1>
+    <p>Build, filter, and save charts from your original or cleaned datasets.</p>
+  </div>
+</section>
+
+{% if not datasets %}
+  <section class="dataset-empty-card content-card">
+    <span class="empty-illustration" aria-hidden="true">▥</span>
+    <h2>No datasets available</h2>
+    <p>Upload a CSV or Excel workbook before creating a chart.</p>
+    <a class="primary-action" href="{% url 'datasets:upload' %}">Upload a dataset</a>
+  </section>
+{% else %}
+  <section class="content-card visualization-source-card">
+    <form method="get" action="{% url 'dashboard:visualizations' %}" data-viz-source-form>
+      <div class="eda-source-grid">
+        <label>
+          <span>Dataset</span>
+          <select name="dataset" data-viz-dataset required>
+            {% for dataset in datasets %}
+              <option value="{{ dataset.pk }}"{% if selected_dataset.pk == dataset.pk %} selected{% endif %}>{{ dataset.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span>Dataset version</span>
+          <select name="version" data-viz-version required>
+            <option value="original"{% if selected_version_key == "original" %} selected{% endif %}>Original upload</option>
+            {% for version in cleaned_versions %}
+              <option value="{{ version.visualization_selection_key }}"{% if selected_version_key == version.visualization_selection_key %} selected{% endif %}>
+                Cleaned version · {{ version.created_at|date:"M j, Y g:i A" }}
+              </option>
+            {% endfor %}
+          </select>
+        </label>
+        <button class="secondary-action" type="submit">Load dataset</button>
+      </div>
+    </form>
+    {% if selected_dataset %}
+      <p class="eda-source-summary">
+        Chart source: <strong>{{ selected_dataset.name }}</strong> ·
+        <strong>{{ selected_version_label }}</strong> · {{ selected_filename }}
+      </p>
+    {% endif %}
+  </section>
+
+  {% if recommendation_error %}
+    <div class="upload-alert" role="alert">{{ recommendation_error }}</div>
+  {% endif %}
+
+  {% if recommendations %}
+    <section class="visualization-recommendations">
+      <div class="section-heading">
+        <div><h2>Recommended charts</h2><p>Rule-based suggestions from the selected dataset columns.</p></div>
+      </div>
+      {% if recommendations.recommendations %}
+        <div class="visualization-recommendation-grid">
+          {% for item in recommendations.recommendations %}
+            <article class="content-card visualization-recommendation-card">
+              <span class="visualization-type-chip">{{ item.chart_type|title }}</span>
+              <h3>{{ item.title }}</h3>
+              <p>{{ item.rationale }}</p>
+              <button class="text-link" type="button" data-viz-recommendation="{{ forloop.counter0 }}">Use this recommendation <span aria-hidden="true">→</span></button>
+            </article>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="content-card visualization-empty-recommendations">
+          <strong>No automatic recommendations for this dataset.</strong>
+          <p>Choose columns manually below to create a chart.</p>
+        </div>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  <section class="visualization-workspace">
+    <form method="post" class="content-card visualization-config-card" id="visualization-config-form" data-viz-config-form data-default-chart-type="{{ preferred_chart_type }}">
+      {% csrf_token %}
+      <input type="hidden" name="dataset_id" value="{{ selected_dataset.pk }}">
+      <input type="hidden" name="version" value="{{ selected_version_key }}">
+      <input type="hidden" name="saved_id" value="{% if saved_chart %}{{ saved_chart.pk }}{% endif %}">
+      <input type="hidden" name="title_is_custom" value="{{ title_is_custom|yesno:'true,false' }}">
+      <input type="hidden" name="chart_name_is_custom" value="{{ chart_name_is_custom|yesno:'true,false' }}">
+      <div class="section-heading">
+        <div><h2>Chart configuration</h2><p>Options adjust to the selected chart type.</p></div>
+      </div>
+
+      {% if chart_error %}<div class="upload-alert" role="alert">{{ chart_error }}</div>{% endif %}
+
+      <label class="visualization-control">
+        <span>Chart type</span>
+        <select name="chart_type" data-viz-chart-type>
+          {% for value, label in chart_types %}
+            <option value="{{ value }}"{% if chart_configuration.chart_type == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <div class="visualization-axis-grid">
+        <label class="visualization-control" data-viz-field="x">
+          <span data-viz-x-label>X-axis / category</span>
+          <select name="x_column" data-viz-x>
+            <option value="">Select a column</option>
+            {% if recommendations %}
+              {% for column in recommendations.columns %}
+                <option value="{{ column.name }}"{% if chart_configuration.x_column == column.name %} selected{% endif %}>{{ column.name }} · {{ column.kind|title }}{% if column.is_identifier %} · identifier{% endif %}</option>
+              {% endfor %}
+            {% endif %}
+          </select>
+        </label>
+        <label class="visualization-control" data-viz-field="y">
+          <span data-viz-y-label>Y-axis / value</span>
+          <select name="y_column" data-viz-y>
+            <option value="">Count records / choose a value</option>
+            {% if recommendations %}
+              {% for column in recommendations.columns %}
+                {% if column.kind == "numerical" %}
+                  <option value="{{ column.name }}"{% if chart_configuration.y_column == column.name %} selected{% endif %}>{{ column.name }}{% if column.is_identifier %} · identifier{% endif %}</option>
+                {% endif %}
+              {% endfor %}
+            {% endif %}
+          </select>
+        </label>
+      </div>
+
+      <label class="visualization-control" data-viz-field="color">
+        <span>Group / color (optional)</span>
+        <select name="color_column" data-viz-color>
+          <option value="">No grouping</option>
+          {% if recommendations %}
+            {% for column in recommendations.columns %}
+              <option value="{{ column.name }}"{% if chart_configuration.color_column == column.name %} selected{% endif %}>{{ column.name }} · {{ column.kind|title }}</option>
+            {% endfor %}
+          {% endif %}
+        </select>
+      </label>
+
+      <label class="visualization-control" data-viz-field="aggregation">
+        <span>Aggregation</span>
+        <select name="aggregation" data-viz-aggregation>
+          {% for value, label in aggregation_types %}
+            <option value="{{ value }}"{% if chart_configuration.aggregation == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+
+      <label class="visualization-control" data-viz-field="heatmap-columns" hidden>
+        <span>Numerical columns for heatmap</span>
+        <select name="columns" multiple data-viz-heatmap-columns>
+          {% if recommendations %}
+            {% for column in recommendations.columns %}
+              {% if column.kind == "numerical" %}
+                <option value="{{ column.name }}"{% if column.name in chart_configuration.columns %} selected{% endif %}>{{ column.name }}{% if column.is_identifier %} · identifier{% endif %}</option>
+              {% endif %}
+            {% endfor %}
+          {% endif %}
+        </select>
+        <small>Leave empty to include eligible numerical columns, excluding likely identifiers.</small>
+        <label class="visualization-checkbox"><input type="checkbox" name="include_identifiers"{% if chart_configuration.include_identifiers %} checked{% endif %}><span>Include likely identifiers in an automatic heatmap</span></label>
+      </label>
+
+      <section class="visualization-filter-panel" aria-labelledby="visualization-filter-heading">
+        <div class="visualization-filter-title">
+          <h3 id="visualization-filter-heading">Optional data filter</h3>
+          <p>Filter categories, numerical ranges, or dates before plotting.</p>
+        </div>
+        <label class="visualization-control">
+          <span>Filter column</span>
+          <select name="filter_column" data-viz-filter-column>
+            <option value="">No filter</option>
+            {% if recommendations %}
+              {% for column in recommendations.columns %}
+                <option value="{{ column.name }}"{% if chart_configuration.filter_column == column.name %} selected{% endif %}>{{ column.name }} · {{ column.kind|title }}</option>
+              {% endfor %}
+            {% endif %}
+          </select>
+        </label>
+        <label class="visualization-control" data-viz-filter-kind="categorical" hidden>
+          <span>Category values</span>
+          <select name="filter_values" multiple data-viz-filter-values>
+            {% for value in chart_configuration.filter_values %}
+              <option value="{{ value }}" selected>{{ value }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <div class="visualization-range-grid" data-viz-filter-kind="numerical" hidden>
+          <label class="visualization-control"><span>Minimum</span><input type="number" step="any" name="numeric_min" value="{{ chart_configuration.numeric_min|default_if_none:'' }}" data-viz-numeric-min></label>
+          <label class="visualization-control"><span>Maximum</span><input type="number" step="any" name="numeric_max" value="{{ chart_configuration.numeric_max|default_if_none:'' }}" data-viz-numeric-max></label>
+        </div>
+        <div class="visualization-range-grid" data-viz-filter-kind="date" hidden>
+          <label class="visualization-control"><span>Start date</span><input type="date" name="date_start" value="{{ chart_configuration.date_start|default_if_none:'' }}" data-viz-date-start></label>
+          <label class="visualization-control"><span>End date</span><input type="date" name="date_end" value="{{ chart_configuration.date_end|default_if_none:'' }}" data-viz-date-end></label>
+        </div>
+      </section>
+
+      <div class="visualization-axis-grid">
+        <label class="visualization-control">
+          <span>Chart title</span>
+          <input type="text" name="title" maxlength="160" placeholder="Give your chart a title" value="{{ chart_configuration.title|default:'' }}">
+        </label>
+        <label class="visualization-control" data-viz-field="top-n">
+          <span>Top N categories</span>
+          <input type="number" name="top_n" min="1" max="100" value="{{ chart_configuration.top_n|default:30 }}">
+        </label>
+        <label class="visualization-control" data-viz-field="sort">
+          <span>Sort results</span>
+          <select name="sort_order" data-viz-sort>
+            <option value="none"{% if not chart_configuration.sort_order or chart_configuration.sort_order == "none" %} selected{% endif %}>Default</option>
+            <option value="asc"{% if chart_configuration.sort_order == "asc" %} selected{% endif %}>Ascending</option>
+            <option value="desc"{% if chart_configuration.sort_order == "desc" %} selected{% endif %}>Descending</option>
+          </select>
+        </label>
+        <label class="visualization-control visualization-name-field">
+          <span>Saved chart name</span>
+          <input type="text" name="chart_name" maxlength="160" value="{{ chart_name_value|default:'' }}" placeholder="Optional name for your saved chart">
+        </label>
+      </div>
+      {% if chart_title_warning %}<p class="visualization-title-warning" role="note">{{ chart_title_warning }}</p>{% endif %}
+
+      <div class="visualization-form-actions">
+        <button class="primary-action" type="submit" name="action" value="generate" data-viz-generate>Generate chart</button>
+        <button class="secondary-action" type="submit" name="action" value="save_new">Save chart</button>
+        {% if saved_chart %}<button class="secondary-action" type="submit" name="action" value="save_update">Save changes</button>{% endif %}
+        <button class="secondary-action" type="button" data-viz-reset>Reset</button>
+        {% if chart_result %}<button class="secondary-action" type="button" data-viz-download>Download PNG</button>{% else %}<button class="secondary-action" type="button" data-viz-download disabled>Download PNG</button>{% endif %}
+      </div>
+      <p class="visualization-loading" data-viz-loading role="status" hidden>Preparing chart…</p>
+    </form>
+
+    <section class="content-card visualization-preview-card" aria-live="polite">
+      <div class="section-heading visualization-preview-heading">
+        <div>
+          <h2>{% if chart_result %}{{ chart_result.title }}{% elif saved_chart %}{{ saved_chart.name }}{% else %}Chart preview{% endif %}</h2>
+          <p>{% if selected_dataset %}{{ selected_dataset.name }} · {{ selected_version_label }}{% else %}Choose a dataset to begin{% endif %}</p>
+        </div>
+        {% if chart_result %}<button class="chart-expand-button" type="button" data-viz-expand>Expand chart</button>{% endif %}
+      </div>
+      {% if chart_result %}
+        <div class="visualization-chart" data-viz-chart aria-label="{{ chart_result.title }}"></div>
+        <div class="visualization-chart-summary">
+          <span>{{ chart_result.rows_before }} source rows</span>
+          <span>{{ chart_result.rows_after_filter }} rows after filtering</span>
+          {% if chart_result.aggregated %}<span>Aggregation applied</span>{% endif %}
+          {% if chart_result.sampled %}<span>Responsive sample applied</span>{% endif %}
+          {% if chart_result.top_n_applied %}<span>Top N applied</span>{% endif %}
+        </div>
+        {% if chart_result.notices %}
+          <ul class="visualization-notices">{% for notice in chart_result.notices %}<li>{{ notice }}</li>{% endfor %}</ul>
+        {% endif %}
+        {{ chart_result.figure|json_script:"visualization-figure-data" }}
+      {% elif chart_error %}
+        <div class="visualization-empty-preview"><strong>Chart not generated</strong><p>Review the configuration and try again.</p></div>
+      {% else %}
+        <div class="visualization-empty-preview">
+          <span class="empty-illustration" aria-hidden="true">▥</span>
+          <strong>Your interactive chart will appear here</strong>
+          <p>Select a chart type and compatible columns, then generate a preview.</p>
+        </div>
+      {% endif %}
+    </section>
+  </section>
+
+  {% if saved_chart %}
+    <section class="content-card visualization-saved-actions">
+      <div>
+        <p class="dashboard-eyebrow">SAVED VISUALIZATION</p>
+        <h2>{{ saved_chart.name }}</h2>
+        <p>{{ saved_chart.dataset.name }} · {{ saved_chart.get_chart_type_display }} · {{ saved_chart.dataset_version }}</p>
+      </div>
+      <form method="post" class="visualization-rename-form">
+        {% csrf_token %}
+        <input type="hidden" name="saved_id" value="{{ saved_chart.pk }}">
+        <label class="visualization-control"><span>Rename chart</span><input type="text" name="chart_name" maxlength="160" value="{{ saved_chart.name }}" required></label>
+        <button class="secondary-action" type="submit" name="action" value="rename">Rename</button>
+      </form>
+      <form method="post" data-confirm="Delete this saved visualization? This will not delete the dataset.">
+        {% csrf_token %}
+        <input type="hidden" name="saved_id" value="{{ saved_chart.pk }}">
+        <button class="danger-action" type="submit" name="action" value="delete">Delete visualization</button>
+      </form>
+    </section>
+  {% endif %}
+
+  <section class="content-card visualization-saved-gallery">
+    <div class="section-heading">
+      <div><h2>Saved visualizations</h2><p>Open a chart to regenerate it from its exact dataset version.</p></div>
+    </div>
+    {% if saved_charts %}
+      <div class="visualization-gallery-grid">
+        {% for visualization in saved_charts %}
+          <article class="visualization-gallery-item{% if saved_chart.pk == visualization.pk %} is-selected{% endif %}">
+            <span class="visualization-type-chip">{{ visualization.get_chart_type_display }}</span>
+            <h3>{{ visualization.name }}</h3>
+            <p>{{ visualization.dataset.name }} · {{ visualization.dataset_version }}</p>
+            <small>Updated {{ visualization.updated_at|date:"M j, Y · g:i A" }}</small>
+            <a class="text-link" href="{% url 'dashboard:visualizations' %}?saved={{ visualization.pk }}">Open chart <span aria-hidden="true">→</span></a>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="visualization-empty-preview compact">
+        <strong>No saved visualizations yet</strong>
+        <p>Generate and save a chart to find it here.</p>
+      </div>
+    {% endif %}
+  </section>
+
+  {% if recommendations %}{{ recommendations.recommendations|json_script:"visualization-recommendation-data" }}{{ recommendations.columns|json_script:"visualization-column-data" }}{% endif %}
+  {{ chart_configuration|json_script:"visualization-configuration-data" }}
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+  <script src="{% static 'js/visualizations.js' %}" defer></script>
+{% endblock %}

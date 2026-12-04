@@ -1,0 +1,207 @@
+{% extends "dashboard/layout.html" %}
+{% load static %}
+
+{% block body_class %}dashboard-body assistant-page{% endblock %}
+{% block title %}AI Data Assistant | DataPilot AI{% endblock %}
+
+{% block dashboard_content %}
+<section class="dashboard-welcome assistant-heading">
+  <div>
+    <p class="dashboard-eyebrow">DATA CONVERSATION</p>
+    <h1>AI Data Assistant</h1>
+    <p>Ask questions grounded in calculations from your selected dataset version.</p>
+  </div>
+  <div class="assistant-connection {% if assistant_status and assistant_status.configured %}is-configured{% else %}is-unconfigured{% endif %}" role="status">
+    <span class="assistant-connection-dot" aria-hidden="true"></span>
+    <span>
+      {% if assistant_status %}
+        {% if assistant_status.configured %}
+          <strong>Groq key configured</strong>
+          <small>Model: {{ assistant_status.model }} · checked per request</small>
+        {% else %}
+          <strong>Setup required</strong>
+          <small>Add GROQ_API_KEY to your local .env file</small>
+        {% endif %}
+      {% else %}
+        <strong>AI service unavailable</strong>
+        <small>Check that the FastAPI analytics service is running</small>
+      {% endif %}
+    </span>
+  </div>
+</section>
+
+{% if not datasets %}
+  <section class="content-card assistant-empty-state">
+    <span class="empty-illustration" aria-hidden="true">✧</span>
+    <h2>Upload a dataset to start a chat</h2>
+    <p>The assistant can analyze only datasets owned by your account.</p>
+    <a class="primary-action" href="{% url 'datasets:upload' %}">Upload a dataset</a>
+  </section>
+{% else %}
+  <section class="content-card assistant-source-card">
+    <form method="get" action="{% url 'dashboard:assistant' %}" data-assistant-source>
+      <label class="assistant-field">
+        <span>Dataset for the next chat</span>
+        <select name="dataset" data-assistant-dataset required>
+          {% for dataset in datasets %}
+            <option value="{{ dataset.pk }}"{% if selected_dataset.pk == dataset.pk %} selected{% endif %}>{{ dataset.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="assistant-field">
+        <span>Dataset version</span>
+        <select name="version" data-assistant-version>
+          <option value="">Latest available version</option>
+          <option value="original"{% if selected_version_key == "original" %} selected{% endif %}>Original upload</option>
+          {% for version in cleaned_versions %}
+            <option value="{{ version.assistant_selection_key }}"{% if selected_version_key == version.assistant_selection_key %} selected{% endif %}>Cleaned version · {{ version.created_at|date:"M j, Y g:i A" }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button class="secondary-action assistant-load-button" type="submit">Use this version</button>
+    </form>
+    {% if selected_dataset %}
+      <p class="assistant-source-note">
+        Selected source: <strong>{{ selected_dataset.name }}</strong> ·
+        <strong>{{ selected_version_label }}</strong> · {{ selected_filename }}
+        {% if conversation %}<span>This conversation remains tied to its saved version.</span>{% endif %}
+      </p>
+    {% endif %}
+    <p class="assistant-privacy-note">Your question, recent conversation context, column metadata and requested aggregate results are sent to Groq. Raw dataset rows are not sent to the model.</p>
+  </section>
+
+  <div class="assistant-layout">
+    <aside class="content-card assistant-history" aria-label="Conversation history">
+      <div class="assistant-history-heading">
+        <div><h2>Conversations</h2><p>Your private chat history</p></div>
+        <span class="assistant-history-count">{{ conversations|length }}</span>
+      </div>
+      <form method="post" action="{% url 'dashboard:assistant' %}" class="assistant-new-chat-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="new">
+        <input type="hidden" name="dataset_id" value="{{ selected_dataset.pk }}">
+        <input type="hidden" name="version" value="{{ selected_version_key }}">
+        <button class="primary-action" type="submit"{% if not selected_dataset %} disabled{% endif %}>＋ New chat</button>
+      </form>
+      {% if conversations %}
+        <nav class="assistant-conversation-list" aria-label="Saved conversations">
+          {% for item in conversations %}
+            <a class="assistant-conversation-link{% if conversation.pk == item.pk %} is-selected{% endif %}" href="{% url 'dashboard:assistant' %}?conversation={{ item.pk }}"{% if conversation.pk == item.pk %} data-assistant-conversation-link{% endif %}>
+              <strong data-assistant-conversation-list-title>{{ item.title }}</strong>
+              <small>{{ item.dataset.name }} · {{ item.dataset_version }}</small>
+              <small>{{ item.updated_at|date:"M j, Y · g:i A" }}</small>
+            </a>
+          {% endfor %}
+        </nav>
+      {% else %}
+        <div class="assistant-history-empty">Your new conversations will appear here.</div>
+      {% endif %}
+    </aside>
+
+    <section class="content-card assistant-chat-panel" aria-label="AI chat">
+      {% if conversation %}
+        <header class="assistant-chat-header">
+          <div class="assistant-chat-title">
+            <p class="dashboard-eyebrow">SELECTED DATASET</p>
+            <h2 data-assistant-conversation-title>{{ conversation.title }}</h2>
+            <p>{{ selected_dataset.name }} · {{ selected_version_label }} · {{ selected_filename }}</p>
+          </div>
+          <div class="assistant-chat-actions">
+            <form method="post" action="{% url 'dashboard:assistant' %}" class="assistant-rename-form">
+              {% csrf_token %}
+              <input type="hidden" name="conversation_id" value="{{ conversation.pk }}">
+              <input type="hidden" name="action" value="rename">
+              <label class="visually-hidden" for="assistant-conversation-title">Rename conversation</label>
+              <input id="assistant-conversation-title" type="text" name="title" value="{{ conversation.title }}" maxlength="120" required>
+              <button class="secondary-action" type="submit">Rename</button>
+            </form>
+            <form method="post" action="{% url 'dashboard:assistant' %}" data-confirm="Clear all messages in this conversation?">
+              {% csrf_token %}
+              <input type="hidden" name="conversation_id" value="{{ conversation.pk }}">
+              <input type="hidden" name="action" value="clear">
+              <button class="secondary-action" type="submit">Clear</button>
+            </form>
+            <form method="post" action="{% url 'dashboard:assistant' %}" data-confirm="Delete this conversation and its messages?">
+              {% csrf_token %}
+              <input type="hidden" name="conversation_id" value="{{ conversation.pk }}">
+              <input type="hidden" name="action" value="delete">
+              <button class="assistant-danger-action" type="submit">Delete</button>
+            </form>
+          </div>
+        </header>
+
+        <div class="assistant-messages" data-assistant-messages aria-live="polite">
+          {% for message in chat_messages %}
+            <article class="assistant-message assistant-message-{{ message.role }}" data-message-id="{{ message.pk }}">
+              <div class="assistant-message-author">
+                <span class="assistant-message-author-name">
+                  {% if message.role == "assistant" %}<span class="assistant-icon" aria-hidden="true">✦</span>{% endif %}
+                  {% if message.role == "user" %}You{% else %}DataPilot AI{% endif %}
+                </span>
+                <time datetime="{{ message.created_at|date:'c' }}">{{ message.created_at|date:"M j, g:i A" }}</time>
+              </div>
+              {% if message.role == "assistant" %}
+                <p class="assistant-answer-label">{% if message.answer_type == "general" %}AI-generated explanation · not calculated from this dataset{% else %}AI-generated explanation and suggestions{% endif %}</p>
+              {% endif %}
+              <div class="assistant-message-content" data-message-content>{{ message.content }}</div>
+              {% if message.role == "assistant" %}
+                {% if message.observations %}
+                  <details class="assistant-evidence" data-assistant-observations data-observations-id="{{ message.observations_script_id }}">
+                    <summary>Verified observations from the dataset</summary>
+                    <div class="assistant-observation-results"></div>
+                    <details class="assistant-technical-details">
+                      <summary>View technical details</summary>
+                      <pre></pre>
+                    </details>
+                  </details>
+                  {{ message.observations|json_script:message.observations_script_id }}
+                {% endif %}
+                <div class="assistant-message-tools">
+                  <button type="button" class="assistant-tool-button" data-copy-response>Copy response</button>
+                  {% if message.pk == latest_assistant_message_id %}<button type="button" class="assistant-tool-button" data-regenerate>Regenerate response</button>{% endif %}
+                </div>
+              {% endif %}
+            </article>
+          {% empty %}
+            <div class="assistant-chat-empty">
+              <span class="empty-illustration" aria-hidden="true">✧</span>
+              <strong>Ask a question about this dataset</strong>
+              <p>Analytical results are computed from the exact version shown above.</p>
+            </div>
+          {% endfor %}
+        </div>
+
+        <p class="assistant-thinking" data-assistant-thinking role="status" hidden>Analyzing the selected dataset…</p>
+        <p class="assistant-error" data-assistant-error role="alert" hidden></p>
+        <form class="assistant-composer" data-assistant-chat data-message-url="{% url 'dashboard:assistant_message' conversation.pk %}" data-visualization-url="{% url 'dashboard:visualizations' %}" data-dataset-id="{{ conversation.dataset_id }}" data-dataset-version="{{ conversation.dataset_version }}">
+          {% csrf_token %}
+          <label class="visually-hidden" for="assistant-message-input">Ask the data assistant</label>
+          <textarea id="assistant-message-input" name="message" rows="2" maxlength="4000" placeholder="Ask a question about your data…" required></textarea>
+          <button class="primary-action" type="submit">Send <span aria-hidden="true">↑</span></button>
+        </form>
+        <div class="assistant-suggestions" aria-label="Suggested questions">
+          <span>Try asking</span>
+          <button type="button" data-assistant-suggestion="Summarize this dataset using calculated statistics.">Summarize this dataset</button>
+          <button type="button" data-assistant-suggestion="Which columns have missing values or data-quality issues?">Check data quality</button>
+          <button type="button" data-assistant-suggestion="Recommend a chart that fits this dataset and explain why.">Recommend a chart</button>
+          <button type="button" data-assistant-suggestion="Which product has the highest total price?">Compare product prices</button>
+          <button type="button" data-assistant-suggestion="Identify unusual Quantity values.">Check Quantity outliers</button>
+        </div>
+      {% else %}
+        <div class="assistant-chat-empty assistant-chat-empty-start">
+          <span class="empty-illustration" aria-hidden="true">✧</span>
+          <strong>Start a dataset-aware conversation</strong>
+          <p>Choose a dataset version above, then create a new chat. Each conversation keeps its exact source version.</p>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+  <script src="{% static 'js/dashboard.js' %}" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js" defer></script>
+  <script src="{% static 'js/assistant.js' %}" defer></script>
+{% endblock %}

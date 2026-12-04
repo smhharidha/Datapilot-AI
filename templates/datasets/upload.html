@@ -1,0 +1,91 @@
+{% extends "dashboard/layout.html" %}
+{% load static %}
+
+{% block title %}Upload dataset | DataPilot AI{% endblock %}
+
+{% block dashboard_content %}
+<section class="dashboard-welcome dataset-page-heading">
+  <div>
+    <p class="dashboard-eyebrow">YOUR WORKSPACE</p>
+    <h1>Upload a dataset</h1>
+    <p>Import a CSV or Excel file to add it to your private workspace.</p>
+  </div>
+  <a class="text-link dataset-back-link" href="{% url 'datasets:list' %}">← My datasets</a>
+</section>
+
+<section class="upload-card content-card">
+  <div class="upload-card-intro">
+    <span class="upload-step-icon" aria-hidden="true">＋</span>
+    <div>
+      <h2>Dataset details</h2>
+      <p>Files are validated before they are saved to your account.</p>
+    </div>
+  </div>
+
+  <form method="post" enctype="multipart/form-data" class="dataset-upload-form"
+        action="{% url 'datasets:upload' %}"
+        data-dataset-upload
+        data-inspect-url="{{ inspect_url }}"
+        data-max-size="{{ max_upload_size }}"
+        data-max-size-label="{{ max_upload_size|filesizeformat }}"
+        data-list-url="{{ dataset_list_url }}">
+    {% csrf_token %}
+    <div class="upload-alert" data-upload-alert role="alert" hidden></div>
+    {% if form.non_field_errors %}<div class="upload-alert">{{ form.non_field_errors }}</div>{% endif %}
+
+    <div class="form-field dataset-name-field">
+      <label for="{{ form.name.id_for_label }}">Dataset name <span aria-hidden="true">*</span></label>
+      <input id="{{ form.name.id_for_label }}" type="text" name="{{ form.name.html_name }}" value="{{ form.name.value|default_if_none:'' }}" maxlength="255" placeholder="e.g. Monthly sales data" required {% if form.name.errors %}aria-invalid="true"{% endif %}>
+      {% for error in form.name.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
+    </div>
+
+    <div class="form-field dataset-description-field">
+      <label for="{{ form.description.id_for_label }}">Description <span class="optional-label">Optional</span></label>
+      <textarea id="{{ form.description.id_for_label }}" name="{{ form.description.html_name }}" rows="3" placeholder="Add a note about this dataset">{{ form.description.value|default_if_none:'' }}</textarea>
+      {% for error in form.description.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.file.id_for_label }}">Dataset file <span aria-hidden="true">*</span></label>
+      <label class="dataset-dropzone" data-dropzone for="{{ form.file.id_for_label }}">
+        <span class="upload-cloud" aria-hidden="true">↑</span>
+        <strong>Drop a file here or <span>browse files</span></strong>
+        <small>CSV or Excel (.xlsx) · Maximum {{ max_upload_size|filesizeformat }}</small>
+        <input id="{{ form.file.id_for_label }}" type="file" name="{{ form.file.html_name }}" accept=".csv,.xlsx" required {% if form.file.errors %}aria-invalid="true"{% endif %}>
+      </label>
+      <div class="selected-file" data-selected-file hidden>
+        <span class="selected-file-icon" aria-hidden="true">▤</span>
+        <span><strong data-file-name></strong><small data-file-size></small></span>
+        <button type="button" class="file-clear" data-clear-file aria-label="Remove selected file">×</button>
+      </div>
+      {% for error in form.file.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
+    </div>
+
+    <div class="form-field worksheet-field" data-worksheet-field {% if not worksheet_names %}hidden{% endif %}>
+      <label for="{{ form.selected_worksheet.id_for_label }}">Worksheet <span aria-hidden="true">*</span></label>
+      <select id="{{ form.selected_worksheet.id_for_label }}" name="{{ form.selected_worksheet.html_name }}" data-worksheet-select>
+        <option value="">Select a worksheet</option>
+        {% for worksheet in worksheet_names %}
+          <option value="{{ worksheet }}" {% if form.selected_worksheet.value == worksheet %}selected{% endif %}>{{ worksheet }}</option>
+        {% endfor %}
+      </select>
+      <p class="field-hint" data-worksheet-hint>Choose the worksheet to preview and upload.</p>
+      {% for error in form.selected_worksheet.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
+    </div>
+
+    <div class="upload-validation-status" data-validation-status aria-live="polite"></div>
+    <div class="upload-progress" data-upload-progress hidden>
+      <div class="upload-progress-label"><span data-progress-label>Preparing upload</span><span data-progress-percent>0%</span></div>
+      <div class="upload-progress-track"><span data-progress-bar></span></div>
+    </div>
+
+    <div class="upload-actions">
+      <button class="primary-action upload-submit" type="submit" data-upload-submit>Upload dataset</button>
+      <a class="upload-cancel" href="{% url 'datasets:list' %}" data-cancel-upload>Cancel</a>
+    </div>
+  </form>
+</section>
+<p class="upload-privacy-note"><span aria-hidden="true">◈</span> Datasets are stored in your private workspace.</p>
+{% endblock %}
+
+{% block extra_scripts %}{{ block.super }}<script src="{% static 'js/datasets.js' %}" defer></script>{% endblock %}

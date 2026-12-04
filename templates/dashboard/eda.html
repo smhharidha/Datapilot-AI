@@ -1,0 +1,352 @@
+{% extends "dashboard/layout.html" %}
+{% load static %}
+
+{% block title %}Exploratory Analysis | DataPilot AI{% endblock %}
+
+{% block dashboard_content %}
+<section class="dashboard-welcome eda-heading">
+  <div>
+    <p class="dashboard-eyebrow">DATA UNDERSTANDING</p>
+    <h1>Exploratory analysis</h1>
+    <p>Explore distributions, relationships, and trends calculated from your dataset.</p>
+  </div>
+  {% if selected_dataset %}
+    <a class="secondary-action" href="{% url 'dashboard:visualizations' %}?dataset={{ selected_dataset.pk }}&amp;version={{ selected_version_key }}">Visualize this version</a>
+  {% endif %}
+</section>
+
+{% if not datasets %}
+  <section class="dataset-empty-card content-card">
+    <span class="empty-illustration" aria-hidden="true">⌕</span>
+    <h2>No datasets available</h2>
+    <p>Upload a CSV or Excel workbook to begin exploratory analysis.</p>
+    <a class="primary-action" href="{% url 'datasets:upload' %}">Upload a dataset</a>
+  </section>
+{% else %}
+  <section class="content-card eda-source-card">
+    <form method="get" action="{% url 'dashboard:exploration' %}" data-eda-selection-form>
+      <div class="eda-source-grid">
+        <label>
+          <span>Dataset</span>
+          <select name="dataset" data-eda-dataset required>
+            {% for dataset in datasets %}
+              <option value="{{ dataset.pk }}"{% if selected_dataset.pk == dataset.pk %} selected{% endif %}>{{ dataset.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span>Dataset version</span>
+          <select name="version" required>
+            <option value="original"{% if selected_version_key == "original" %} selected{% endif %}>Original upload</option>
+            {% for version in cleaned_versions %}
+              <option value="{{ version.eda_selection_key }}"{% if selected_version_key == version.eda_selection_key %} selected{% endif %}>
+                Cleaned version · {{ version.created_at|date:"M j, Y g:i A" }}
+              </option>
+            {% endfor %}
+          </select>
+        </label>
+        <button class="secondary-action" type="submit">Load version</button>
+      </div>
+    </form>
+    {% if selected_dataset %}
+      <p class="eda-source-summary">
+        Analyzing <strong>{{ selected_dataset.name }}</strong> ·
+        <strong>{{ selected_version_label }}</strong> · {{ selected_filename }}
+      </p>
+    {% endif %}
+  </section>
+
+  {% if service_error %}
+    <div class="upload-alert" role="alert">{{ service_error }}</div>
+  {% endif %}
+
+  {% if overview %}
+    <section class="eda-overview-section">
+      <div class="section-heading">
+        <div><h2>Dataset overview</h2><p>Calculated from the selected version.</p></div>
+      </div>
+      <div class="eda-overview-grid">
+        <article class="eda-stat-card"><span>ROWS</span><strong>{{ overview.row_count }}</strong></article>
+        <article class="eda-stat-card"><span>COLUMNS</span><strong>{{ overview.column_count }}</strong></article>
+        <article class="eda-stat-card"><span>NUMERICAL</span><strong>{{ overview.numerical_column_count }}</strong></article>
+        <article class="eda-stat-card"><span>CATEGORICAL</span><strong>{{ overview.categorical_column_count }}</strong></article>
+        <article class="eda-stat-card"><span>DATE</span><strong>{{ overview.date_column_count }}</strong></article>
+        <article class="eda-stat-card"><span>MISSING VALUES</span><strong>{{ overview.missing_values }}</strong></article>
+        <article class="eda-stat-card"><span>DUPLICATE ROWS</span><strong>{{ overview.duplicate_rows }}</strong></article>
+        <article class="eda-stat-card"><span>COMPLETENESS</span><strong>{{ overview.completeness|floatformat:2 }}%</strong></article>
+        <article class="eda-stat-card"><span>MEMORY USAGE</span><strong>{{ overview.memory_bytes|filesizeformat }}</strong></article>
+      </div>
+      <details class="eda-column-details">
+        <summary>Column types and missing values</summary>
+        <div class="table-wrap">
+          <table class="data-table eda-table">
+            <thead><tr><th>Column</th><th>Type</th><th>Identifier</th><th>Missing</th><th>Missing %</th></tr></thead>
+            <tbody>
+              {% for column in overview.columns %}
+                <tr>
+                  <td>{{ column.name }}</td>
+                  <td>{{ column.kind|title }}</td>
+                  <td>{% if column.is_identifier %}Likely identifier{% else %}—{% endif %}</td>
+                  <td>{{ column.missing_values }}</td>
+                  <td>{{ column.missing_percentage|floatformat:2 }}%</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+
+    <section class="content-card eda-run-card">
+      <div class="section-heading">
+        <div><h2>Run analysis</h2><p>Each run is saved to this dataset's analysis history.</p></div>
+      </div>
+      <form method="post" class="eda-full-form">
+        {% csrf_token %}
+        <input type="hidden" name="dataset_id" value="{{ selected_dataset.pk }}">
+        <input type="hidden" name="version" value="{{ selected_version_key }}">
+        <label class="eda-checkbox"><input type="checkbox" name="include_identifiers"><span>Include likely identifier columns in automatic insights and correlations</span></label>
+        <button class="primary-action" type="submit" name="analysis_type" value="full">Run Full Analysis</button>
+      </form>
+
+      <form method="post" class="eda-individual-form" data-eda-analysis-form>
+        {% csrf_token %}
+        <input type="hidden" name="dataset_id" value="{{ selected_dataset.pk }}">
+        <input type="hidden" name="version" value="{{ selected_version_key }}">
+        <label class="eda-action-select">
+          <span>Individual analysis</span>
+          <select name="analysis_type" data-eda-analysis-type required>
+            <option value="descriptive">Descriptive statistics</option>
+            <option value="categorical"{% if not overview.categorical_columns %} disabled{% endif %}>Categorical analysis</option>
+            <option value="correlation"{% if not overview.numerical_columns %} disabled{% endif %}>Correlation analysis</option>
+            <option value="group_by"{% if not overview.numerical_columns %} disabled{% endif %}>Group-by analysis</option>
+            <option value="outlier"{% if not overview.numerical_columns %} disabled{% endif %}>Outlier analysis</option>
+            <option value="time_series"{% if not overview.date_columns or not overview.numerical_columns %} disabled{% endif %}>Time series analysis{% if not overview.date_columns %} · no valid date column{% endif %}</option>
+          </select>
+        </label>
+        {% if not overview.date_columns %}
+          <p class="eda-inline-notice">Time-series analysis is unavailable because no valid date or datetime column was detected.</p>
+        {% elif not overview.numerical_columns %}
+          <p class="eda-inline-notice">Time-series analysis requires a numerical value column; none were detected.</p>
+        {% endif %}
+
+        <fieldset data-eda-options="descriptive">
+          <legend>Numerical columns</legend>
+          <p>Leave the selection empty to include all numerical columns. Identifier columns are shown but excluded from automatic correlations unless enabled.</p>
+          <select name="columns" multiple>
+            {% for name in overview.numerical_columns %}
+              <option value="{{ name }}">{{ name }}{% if name in overview.identifier_columns %} · likely identifier{% endif %}</option>
+            {% endfor %}
+          </select>
+        </fieldset>
+
+        <fieldset data-eda-options="categorical" hidden disabled>
+          <legend>Categorical distribution</legend>
+          <label><span>Category column</span>
+            <select name="column" required>
+              {% for name in overview.categorical_columns %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+            </select>
+          </label>
+          <label><span>Maximum categories to display</span><input type="number" name="max_categories" min="1" max="50" value="25"></label>
+        </fieldset>
+
+        <fieldset data-eda-options="correlation" hidden disabled>
+          <legend>Correlation matrix</legend>
+          <label><span>Correlation method</span><select name="method" required><option value="pearson">Pearson</option><option value="spearman">Spearman</option></select></label>
+          <label><span>Numerical columns</span>
+            <select name="columns" multiple>
+              {% for name in overview.numerical_columns %}
+                <option value="{{ name }}">{{ name }}{% if name in overview.identifier_columns %} · likely identifier{% endif %}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label class="eda-checkbox"><input type="checkbox" name="include_identifiers"><span>Allow selected identifier columns</span></label>
+          <small>Leave columns unselected to use all eligible numerical columns.</small>
+        </fieldset>
+
+        <fieldset data-eda-options="group_by" hidden disabled>
+          <legend>Group-by summary</legend>
+          <label><span>Grouping column</span>
+            <select name="group_column" required>
+              {% for column in overview.columns %}<option value="{{ column.name }}">{{ column.name }} · {{ column.kind }}</option>{% endfor %}
+            </select>
+          </label>
+          <label><span>Numerical value column</span>
+            <select name="value_column" required>{% for name in overview.numerical_columns %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select>
+          </label>
+          <label><span>Aggregation</span><select name="aggregation" required>
+            <option value="sum">Sum</option><option value="mean">Mean</option><option value="median">Median</option><option value="count">Count</option><option value="min">Minimum</option><option value="max">Maximum</option><option value="std">Standard deviation</option>
+          </select></label>
+          <label><span>Sort results</span><select name="sort_order"><option value="desc">Descending</option><option value="asc">Ascending</option></select></label>
+        </fieldset>
+
+        <fieldset data-eda-options="outlier" hidden disabled>
+          <legend>Potential outliers</legend>
+          <label><span>Numerical column</span><select name="column" required>{% for name in overview.numerical_columns %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select></label>
+          <label><span>Detection method</span><select name="method" required><option value="iqr">IQR (1.5 × IQR)</option><option value="zscore">Z-score (3 standard deviations)</option></select></label>
+          <p>Outliers are identified for review only; the source data is not modified.</p>
+        </fieldset>
+
+        <fieldset data-eda-options="time_series" hidden disabled>
+          <legend>Time series</legend>
+          {% if overview.date_columns %}
+            <label><span>Date column</span><select name="date_column" required>{% for name in overview.date_columns %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select></label>
+            <label><span>Numerical value column</span><select name="value_column" required>{% for name in overview.numerical_columns %}<option value="{{ name }}">{{ name }}</option>{% endfor %}</select></label>
+            <label><span>Time period</span><select name="period" required><option value="day">Day</option><option value="week">Week</option><option value="month" selected>Month</option><option value="quarter">Quarter</option><option value="year">Year</option></select></label>
+            <label><span>Aggregation</span><select name="aggregation" required><option value="sum">Sum</option><option value="mean">Mean</option><option value="median">Median</option><option value="count">Count</option><option value="min">Minimum</option><option value="max">Maximum</option><option value="std">Standard deviation</option></select></label>
+          {% else %}
+            <p>No valid date or datetime column was detected in this dataset version.</p>
+          {% endif %}
+        </fieldset>
+
+        <button class="secondary-action" type="submit">Run selected analysis</button>
+      </form>
+    </section>
+
+    {% if selected_result %}
+      <section class="content-card eda-result-card">
+        <div class="section-heading">
+          <div>
+            <p class="dashboard-eyebrow">SAVED RESULT · {{ selected_result.get_status_display|upper }}</p>
+            <h2>{{ selected_result.title }}</h2>
+            <p>Version: {{ selected_result_data.version_label|default:"Version unavailable" }} · {{ selected_result.created_at|date:"M j, Y g:i A" }}</p>
+          </div>
+        </div>
+        {% if selected_result.status == "failed" %}
+          <div class="upload-alert" role="alert">{{ selected_result_data.error|default:"The analysis did not complete." }}</div>
+        {% elif selected_result.status == "pending" %}
+          <div class="eda-empty-result">This analysis is still pending.</div>
+        {% else %}
+          {% with analysis=selected_result_data.analysis %}
+            {% if selected_result.analysis_type == "full" %}
+              <div class="eda-result-section">
+                <h3>Numerical descriptive statistics</h3>
+                {% include "dashboard/partials/eda_numeric_table.html" with statistics=analysis.numerical_statistics %}
+              </div>
+              <div class="eda-result-section">
+                <h3>Categorical summaries</h3>
+                <div class="table-wrap">
+                  <table class="data-table eda-table">
+                    <thead><tr><th>Column</th><th>Unique</th><th>Most frequent</th><th>Least frequent</th><th>Missing %</th><th>Other categories</th></tr></thead>
+                    <tbody>{% for item in analysis.categorical_summary %}<tr>
+                      <td>{{ item.column }}</td><td>{{ item.unique_values }}</td>
+                      <td>{% if item.most_frequent %}{{ item.most_frequent.value }} ({{ item.most_frequent.count }}){% else %}—{% endif %}</td>
+                      <td>{% for least in item.least_frequent %}{{ least.value }} ({{ least.count }}){% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+                      <td>{{ item.missing_percentage|floatformat:2 }}%</td>
+                      <td>{{ item.other_count }} ({{ item.other_percentage|floatformat:2 }}%)</td>
+                    </tr>{% empty %}<tr><td colspan="6">No categorical columns were detected.</td></tr>{% endfor %}</tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="eda-result-section">
+                <h3>Correlation heatmap · {{ analysis.correlation.method|title }}</h3>
+                <p>{{ analysis.correlation.warning }}</p>
+                <div class="eda-chart" data-eda-chart="heatmap"></div>
+              </div>
+              <div class="eda-insight-grid">
+                <section><h3>Statistical observations</h3><ul>{% for insight in analysis.insights %}<li><strong>{{ insight.category|title }}</strong><span>{{ insight.message }}</span></li>{% empty %}<li>No notable observations were detected.</li>{% endfor %}</ul></section>
+                <section><h3>Data review recommendations</h3><ul>{% for item in analysis.recommendations %}<li><strong>{{ item.category|title }}</strong><span>{{ item.message }}</span></li>{% empty %}<li>No data-quality recommendations were generated.</li>{% endfor %}</ul></section>
+              </div>
+            {% elif selected_result.analysis_type == "descriptive" %}
+              <div class="eda-result-section">
+                <h3>Numerical descriptive statistics</h3>
+                {% include "dashboard/partials/eda_numeric_table.html" with statistics=analysis.statistics %}
+              </div>
+            {% elif selected_result.analysis_type == "categorical" %}
+              <div class="eda-result-section">
+                <h3>{{ analysis.column }} distribution</h3>
+                <p>{{ analysis.unique_values }} unique values · {{ analysis.missing_values }} missing · {{ analysis.missing_percentage|floatformat:2 }}% missing</p>
+                <div class="eda-chart" data-eda-chart="categorical"></div>
+                <div class="table-wrap"><table class="data-table eda-table">
+                  <thead><tr><th>Value</th><th>Count</th><th>Distribution</th></tr></thead>
+                  <tbody>{% for item in analysis.distribution %}<tr><td>{{ item.value }}</td><td>{{ item.count }}</td><td>{{ item.percentage|floatformat:2 }}%</td></tr>{% empty %}<tr><td colspan="3">No non-missing categories are available.</td></tr>{% endfor %}
+                    {% if analysis.other_count %}<tr><td>Other categories</td><td>{{ analysis.other_count }}</td><td>{{ analysis.other_percentage|floatformat:2 }}%</td></tr>{% endif %}
+                  </tbody>
+                </table></div>
+                {% if analysis.other_count %}<p>{{ analysis.other_count }} additional categories are grouped in the chart summary.</p>{% endif %}
+                <details class="eda-column-details"><summary>Least frequent values</summary><ul>{% for item in analysis.least_frequent %}<li>{{ item.value }} · {{ item.count }} ({{ item.percentage|floatformat:2 }}%)</li>{% empty %}<li>No non-missing values are available.</li>{% endfor %}</ul></details>
+              </div>
+            {% elif selected_result.analysis_type == "correlation" %}
+              <div class="eda-result-section">
+                <h3>{{ analysis.method|title }} correlation matrix</h3>
+                <p>{{ analysis.warning }}</p>
+                <div class="eda-chart" data-eda-chart="heatmap"></div>
+                <div class="eda-insight-grid">
+                  <section><h3>Strong positive relationships</h3><ul>{% for pair in analysis.strong_positive %}<li>{{ pair.first_column }} · {{ pair.second_column }} ({{ pair.coefficient|floatformat:3 }})</li>{% empty %}<li>No strong positive relationships detected.</li>{% endfor %}</ul></section>
+                  <section><h3>Strong negative relationships</h3><ul>{% for pair in analysis.strong_negative %}<li>{{ pair.first_column }} · {{ pair.second_column }} ({{ pair.coefficient|floatformat:3 }})</li>{% empty %}<li>No strong negative relationships detected.</li>{% endfor %}</ul></section>
+                </div>
+              </div>
+            {% elif selected_result.analysis_type == "group_by" %}
+              <div class="eda-result-section">
+                <h3>{{ analysis.aggregation|title }} of {{ analysis.value_column }} by {{ analysis.group_column }}</h3>
+                <div class="eda-chart" data-eda-chart="group_by"></div>
+                <div class="table-wrap"><table class="data-table eda-table">
+                  <thead><tr><th>{{ analysis.group_column }}</th><th>{{ analysis.aggregation|title }} · {{ analysis.value_column }}</th></tr></thead>
+                  <tbody>{% for row in analysis.rows %}<tr><td>{{ row.group|default_if_none:"—" }}</td><td>{{ row.value|default_if_none:"—" }}</td></tr>{% empty %}<tr><td colspan="2">No groups are available.</td></tr>{% endfor %}</tbody>
+                </table></div>
+                {% if analysis.truncated %}<p>Results are limited to the first 100 groups.</p>{% endif %}
+              </div>
+            {% elif selected_result.analysis_type == "outlier" %}
+              <div class="eda-result-section">
+                <h3>{{ analysis.column }} · {{ analysis.method|upper }}</h3>
+                <p>{{ analysis.outlier_count }} potential outliers ({{ analysis.outlier_percentage|floatformat:2 }}% of {{ analysis.analyzed_values }} numeric values).</p>
+                <p>Thresholds: {{ analysis.lower_threshold|default_if_none:"—" }} to {{ analysis.upper_threshold|default_if_none:"—" }}</p>
+                <div class="eda-chart" data-eda-chart="outlier"></div>
+                <div class="table-wrap"><table class="data-table eda-table">
+                  <thead><tr><th>Source row</th><th>{{ analysis.column }}</th><th>Row values</th></tr></thead>
+                  <tbody>{% for row in analysis.outliers %}<tr><td>{{ row.row_number }}</td><td>{{ row.value }}</td><td>{{ row.values }}</td></tr>{% empty %}<tr><td colspan="3">No potential outliers were detected.</td></tr>{% endfor %}</tbody>
+                </table></div>
+                {% if analysis.outlier_count > 100 %}<p>Showing the first 100 affected rows.</p>{% endif %}
+              </div>
+            {% elif selected_result.analysis_type == "time_series" %}
+              <div class="eda-result-section">
+                <h3>{{ analysis.value_column }} by {{ analysis.period }}</h3>
+                <p>{% if analysis.trend_direction %}Observed trend: {{ analysis.trend_direction }}{% else %}Trend unavailable; at least three periods are needed.{% endif %} · {{ analysis.excluded_rows }} rows excluded due to missing or invalid values.</p>
+                <div class="eda-chart" data-eda-chart="time_series"></div>
+                <div class="table-wrap"><table class="data-table eda-table">
+                  <thead><tr><th>Period</th><th>{{ analysis.aggregation|title }} · {{ analysis.value_column }}</th></tr></thead>
+                  <tbody>{% for point in analysis.points %}<tr><td>{{ point.period }}</td><td>{{ point.value|default_if_none:"—" }}</td></tr>{% empty %}<tr><td colspan="2">No time periods are available.</td></tr>{% endfor %}</tbody>
+                </table></div>
+              </div>
+            {% endif %}
+          {% endwith %}
+        {% endif %}
+      </section>
+      {% if selected_result.status == "completed" %}{{ selected_result_data|json_script:"eda-result-data" }}{% endif %}
+    {% elif selected_dataset %}
+      <section class="content-card eda-result-card eda-empty-result">
+        <h2>Analysis results</h2>
+        <p>Run a full or individual analysis to create a saved result for this dataset version.</p>
+      </section>
+    {% endif %}
+
+    {% if selected_dataset %}
+      <section class="content-card eda-history-card">
+        <div class="section-heading"><div><h2>Analysis history</h2><p>Saved runs for {{ selected_dataset.name }}.</p></div></div>
+        {% if analysis_history %}
+          <div class="table-wrap"><table class="data-table eda-table">
+            <thead><tr><th>Analysis</th><th>Version</th><th>Status</th><th>Created</th><th>Result</th></tr></thead>
+            <tbody>{% for item in analysis_history %}
+              <tr>
+                <td>{{ item.title }}</td>
+                <td>{{ item.result.version_label|default:"Version unavailable" }}</td>
+                <td><span class="analysis-status-badge analysis-status-{{ item.status }}">{{ item.get_status_display }}</span></td>
+                <td>{{ item.created_at|date:"M j, Y g:i A" }}</td>
+                <td><a href="?dataset={{ selected_dataset.pk }}&amp;version={{ item.result.version_key|default:'original' }}&amp;result={{ item.pk }}">View</a></td>
+              </tr>
+            {% endfor %}</tbody>
+          </table></div>
+        {% else %}
+          <p class="eda-empty-result">No analyses have been saved for this dataset yet.</p>
+        {% endif %}
+      </section>
+    {% endif %}
+  {% endif %}
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+  {{ block.super }}
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" defer></script>
+  <script src="{% static 'js/eda.js' %}" defer></script>
+{% endblock %}

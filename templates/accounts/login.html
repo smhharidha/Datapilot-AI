@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Sign in | DataPilot AI{% endblock %}
+{% block body_class %}auth-body{% endblock %}
+
+{% block content %}
+<main class="auth-page">
+  <a class="auth-brand" href="{% url 'dashboard:home' %}">
+    <span class="brand-mark" aria-hidden="true">D</span>
+    <span>DataPilot <span>AI</span></span>
+  </a>
+  <section class="auth-card login-card" aria-labelledby="login-title">
+    <div class="auth-heading">
+      <p class="auth-kicker">WELCOME BACK</p>
+      <h1 id="login-title">Sign in to DataPilot</h1>
+      <p>Continue to your analytics workspace.</p>
+    </div>
+    <form method="post" class="auth-form" novalidate>
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      {% if form.non_field_errors %}
+        <div class="form-alert" role="alert">{{ form.non_field_errors }}</div>
+      {% endif %}
+      <div class="form-field">
+        <label for="{{ form.identity.id_for_label }}">Username or email address</label>
+        <input id="{{ form.identity.id_for_label }}" name="{{ form.identity.html_name }}" value="{{ form.identity.value|default_if_none:'' }}" autocomplete="username" required {% if form.identity.errors %}aria-invalid="true"{% endif %}>
+        {% for error in form.identity.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="form-field">
+        <label for="{{ form.password.id_for_label }}">Password</label>
+        <div class="password-control">
+          <input id="{{ form.password.id_for_label }}" type="password" name="{{ form.password.html_name }}" autocomplete="current-password" required {% if form.password.errors %}aria-invalid="true"{% endif %}>
+          <button class="password-toggle" type="button" data-password-toggle="id_password" aria-label="Show password" aria-pressed="false">Show</button>
+        </div>
+        {% for error in form.password.errors %}<p class="field-error" role="alert">{{ error }}</p>{% endfor %}
+      </div>
+      <button class="auth-submit" type="submit">Sign in</button>
+    </form>
+    <p class="auth-switch">New to DataPilot? <a href="{% url 'accounts:register' %}">Create an account</a></p>
+  </section>
+  <p class="auth-footer"><a href="{% url 'dashboard:home' %}">← Back to DataPilot AI</a></p>
+</main>
+{% endblock %}
+
+{% block extra_scripts %}<script src="{% static 'js/auth.js' %}" defer></script>{% endblock %}

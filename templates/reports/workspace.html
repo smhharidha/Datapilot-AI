@@ -1,0 +1,306 @@
+{% extends "dashboard/layout.html" %}
+{% load static %}
+
+{% block title %}Reports | DataPilot AI{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/reports.css' %}">{% endblock %}
+
+{% block dashboard_content %}
+<section class="dashboard-welcome reports-heading">
+  <div>
+    <p class="dashboard-eyebrow">AUTOMATED REPORTING</p>
+    <h1>Reports</h1>
+    <p>Build a verified, downloadable report from a specific dataset version.</p>
+  </div>
+</section>
+
+{% if not datasets %}
+  <section class="dataset-empty-card content-card">
+    <span class="empty-illustration" aria-hidden="true">▧</span>
+    <h2>No datasets available</h2>
+    <p>Upload a CSV or Excel workbook before creating a report.</p>
+    <a class="primary-action" href="{% url 'datasets:upload' %}">Upload a dataset</a>
+  </section>
+{% else %}
+  <section class="content-card reports-source-card">
+    <form method="get" action="{% url 'reports:workspace' %}" data-report-source-form>
+      <div class="reports-source-grid">
+        <label>
+          <span>Dataset</span>
+          <select name="dataset" data-report-dataset required>
+            {% for dataset in datasets %}
+              <option value="{{ dataset.pk }}"{% if selected_dataset.pk == dataset.pk %} selected{% endif %}>{{ dataset.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span>Dataset version</span>
+          <select name="version" data-report-version>
+            <option value="">Latest cleaned version when available</option>
+            <option value="original"{% if selected_version_key == "original" %} selected{% endif %}>Original upload</option>
+            {% for version in selected_dataset.owned_cleaned_versions %}
+              <option value="{{ version.report_version_key }}"{% if selected_version_key == version.report_version_key %} selected{% endif %}>
+                Cleaned version · {{ version.created_at|date:"M j, Y g:i A" }}
+              </option>
+            {% endfor %}
+          </select>
+        </label>
+        <button class="secondary-action" type="submit">Load dataset</button>
+      </div>
+    </form>
+    {% if selected_dataset %}
+      <p class="reports-source-summary">
+        Report source: <strong>{{ selected_dataset.name }}</strong> ·
+        <strong>{{ selected_version_label }}</strong> · {{ selected_filename }}
+      </p>
+    {% endif %}
+  </section>
+
+  <section class="reports-workspace">
+    <form method="post" class="content-card reports-builder" data-report-form>
+      {% csrf_token %}
+      <input type="hidden" name="dataset_id" value="{{ selected_dataset.pk }}">
+      <input type="hidden" name="version" value="{{ selected_version_key }}">
+      <div class="section-heading">
+        <div>
+          <h2>Configure your report</h2>
+          <p>Only saved resources owned by you and matching this dataset version are listed.</p>
+        </div>
+      </div>
+
+      <div class="reports-form-grid">
+        <label>
+          <span>Report name</span>
+          <input type="text" name="title" maxlength="255" required
+                 value="{{ report_title|default_if_none:'' }}"
+                 placeholder="{{ selected_dataset.name }} analysis report">
+        </label>
+        <label>
+          <span>Report type</span>
+          <select name="report_type" data-report-type>
+            {% for value, label in report_types %}
+              <option value="{{ value }}"{% if report_type == value %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>
+          <span>Format</span>
+          <select name="report_format" required aria-describedby="report-format-note">
+            {% for value, label in report_formats %}
+              <option value="{{ value }}"{% if report_format == value %} selected{% endif %}>
+                {% if value == "pdf" %}PDF Document (.pdf){% else %}Excel Workbook (.xlsx){% endif %}
+              </option>
+            {% endfor %}
+          </select>
+          <small id="report-format-note">Choose a PDF document or an Excel workbook.</small>
+        </label>
+      </div>
+
+      <fieldset class="reports-section-picker">
+        <legend>Report sections</legend>
+        <div class="reports-section-grid">
+          {% for value, label in report_sections %}
+            <label>
+              <input type="checkbox" name="sections" value="{{ value }}"
+                     {% if value in selected_sections %}checked{% endif %}
+                     data-report-section>
+              <span>{{ label }}</span>
+            </label>
+          {% endfor %}
+        </div>
+        <p class="reports-help-text">Choose a custom report to select individual sections. In other report types, selecting saved charts or AI conversations adds their report sections automatically.</p>
+      </fieldset>
+
+      <div class="reports-resource-grid">
+        <fieldset class="reports-resource-picker">
+          <legend>Saved analysis</legend>
+          {% if available_analyses %}
+            <div class="reports-resource-list">
+              {% for analysis in available_analyses %}
+                <label>
+                  <input type="checkbox" name="analysis_ids" value="{{ analysis.pk }}"
+                         {% if analysis.pk|stringformat:"s" in selected_analysis_ids %}checked{% endif %}>
+                  <span><strong>{{ analysis.title }}</strong><small>{{ analysis.analysis_type }} · {{ analysis.created_at|date:"M j, Y" }}</small></span>
+                </label>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="reports-empty-note">No completed saved analyses for this version.</p>
+          {% endif %}
+        </fieldset>
+
+        <fieldset class="reports-resource-picker">
+          <legend>Saved visualizations</legend>
+          {% if available_visualizations %}
+            <div class="reports-resource-list">
+              {% for visualization in available_visualizations %}
+                <label>
+                  <input type="checkbox" name="visualization_ids" value="{{ visualization.pk }}"
+                         {% if visualization.pk|stringformat:"s" in selected_visualization_ids %}checked{% endif %}>
+                  <span><strong>{{ visualization.name }}</strong><small>{{ visualization.get_chart_type_display }}</small></span>
+                </label>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="reports-empty-note">No saved visualizations for this version.</p>
+          {% endif %}
+        </fieldset>
+
+        <fieldset class="reports-resource-picker">
+          <legend>AI insights</legend>
+          {% if available_conversations %}
+            <div class="reports-resource-list">
+              {% for conversation in available_conversations %}
+                <label>
+                  <input type="checkbox" name="conversation_ids" value="{{ conversation.pk }}"
+                         {% if conversation.pk|stringformat:"s" in selected_conversation_ids %}checked{% endif %}>
+                  <span><strong>{{ conversation.title }}</strong><small>Saved AI conversation · {{ conversation.updated_at|date:"M j, Y" }}</small></span>
+                </label>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="reports-empty-note">No AI conversations for this version.</p>
+          {% endif %}
+        </fieldset>
+      </div>
+
+      <div class="reports-actions">
+        <input type="hidden" name="action" value="" data-report-action>
+        <button class="secondary-action" type="submit" name="action" value="preview" data-report-submit="preview">
+          Preview report
+        </button>
+        <button class="primary-action" type="submit" name="action" value="generate" data-report-submit="generate">
+          Generate report
+        </button>
+        <span class="reports-loading" data-report-loading hidden role="status">Preparing report…</span>
+      </div>
+    </form>
+
+    {% if preview %}
+      <section class="content-card reports-preview" aria-live="polite">
+        <div class="section-heading">
+          <div><h2>Report preview</h2><p>{{ preview.title }} · {{ preview.dataset }} · {{ preview.version }}</p></div>
+          <span class="reports-preview-badge">Preview</span>
+        </div>
+        <div class="reports-preview-metrics">
+          <article><span>Rows</span><strong>{{ preview.overview.row_count|default_if_none:"—" }}</strong></article>
+          <article><span>Columns</span><strong>{{ preview.overview.column_count|default_if_none:"—" }}</strong></article>
+          <article><span>Missing values</span><strong>{{ preview.overview.missing_values|default_if_none:"—" }}</strong></article>
+          <article><span>Completeness</span><strong>{{ preview.overview.completeness|default:"—" }}{% if preview.overview.completeness != None %}%{% endif %}</strong></article>
+        </div>
+        <div class="reports-preview-sections">
+          <h3>Included sections</h3>
+          <ul>
+            {% for label in preview.section_labels %}
+              <li>{{ label }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% if "descriptive_statistics" in preview.sections and preview.data.eda.numerical_statistics %}
+          <div class="reports-preview-table-wrap">
+            <h3>Descriptive statistics</h3>
+            <table class="reports-preview-table">
+              <thead><tr><th>Column</th><th>Count</th><th>Mean</th><th>Median</th><th>Minimum</th><th>Maximum</th></tr></thead>
+              <tbody>
+                {% for statistic in preview.data.eda.numerical_statistics %}
+                  {% if forloop.counter <= 30 %}<tr><td>{{ statistic.column }}</td><td>{{ statistic.count }}</td><td>{{ statistic.mean|default_if_none:"—" }}</td><td>{{ statistic.median|default_if_none:"—" }}</td><td>{{ statistic.minimum|default_if_none:"—" }}</td><td>{{ statistic.maximum|default_if_none:"—" }}</td></tr>{% endif %}
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+        {% if "data_quality" in preview.sections and preview.data.quality.columns %}
+          <div class="reports-preview-table-wrap">
+            <h3>Data quality by column</h3>
+            <table class="reports-preview-table">
+              <thead><tr><th>Column</th><th>Missing</th><th>Whitespace</th><th>Outliers</th></tr></thead>
+              <tbody>
+                {% for column in preview.data.quality.columns %}
+                  {% if forloop.counter <= 30 %}<tr><td>{{ column.name }}</td><td>{{ column.missing_values }}</td><td>{{ column.whitespace_values }}</td><td>{{ column.outliers }}</td></tr>{% endif %}
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% endif %}
+        {% if preview.data.saved_analyses %}
+          <div class="reports-preview-sections">
+            <h3>Selected saved analyses</h3>
+            <ul>{% for analysis in preview.data.saved_analyses %}<li>{{ analysis.title }}</li>{% endfor %}</ul>
+          </div>
+        {% endif %}
+        {% if preview.data.visualizations %}
+          <div class="reports-preview-sections">
+            <h3>Selected visualizations</h3>
+            <ul>{% for visualization in preview.data.visualizations %}<li>{{ visualization.name }}</li>{% endfor %}</ul>
+          </div>
+        {% endif %}
+        {% if preview.data.ai_insights %}
+          <div class="reports-preview-sections">
+            <h3>Selected AI conversations</h3>
+            <ul>{% for conversation in preview.data.ai_insights %}<li>{{ conversation.title }}</li>{% endfor %}</ul>
+          </div>
+        {% endif %}
+        <form method="post" action="{% url 'reports:workspace' %}?dataset={{ selected_dataset.pk }}&amp;version={{ selected_version_key }}" class="reports-preview-download">
+          {% csrf_token %}
+          <input type="hidden" name="dataset_id" value="{{ selected_dataset.pk }}">
+          <input type="hidden" name="version" value="{{ selected_version_key }}">
+          <input type="hidden" name="title" value="{{ preview.title }}">
+          <input type="hidden" name="report_type" value="{{ preview.report_type }}">
+          <input type="hidden" name="report_format" value="{{ preview.report_format }}">
+          {% for section in preview.sections %}<input type="hidden" name="sections" value="{{ section }}">{% endfor %}
+          {% for analysis_id in selected_analysis_ids %}<input type="hidden" name="analysis_ids" value="{{ analysis_id }}">{% endfor %}
+          {% for visualization_id in selected_visualization_ids %}<input type="hidden" name="visualization_ids" value="{{ visualization_id }}">{% endfor %}
+          {% for conversation_id in selected_conversation_ids %}<input type="hidden" name="conversation_ids" value="{{ conversation_id }}">{% endfor %}
+          <button class="primary-action" type="submit" name="action" value="generate">
+            {% if preview.report_format == "xlsx" %}Generate Excel workbook{% else %}Generate PDF{% endif %}
+          </button>
+        </form>
+      </section>
+    {% endif %}
+  </section>
+{% endif %}
+
+<section class="content-card reports-history">
+  <div class="section-heading">
+    <div><h2>Report history</h2><p>Your recently generated reports.</p></div>
+  </div>
+  {% if report_history %}
+    <div class="reports-history-list">
+      {% for report in report_history %}
+        <article class="reports-history-row">
+          <span class="reports-history-icon" aria-hidden="true">{{ report.report_format|upper }}</span>
+          <div class="reports-history-info">
+            <strong>{{ report.title }}</strong>
+            <small>{% if report.dataset %}{{ report.dataset.name }}{% else %}Dataset removed{% endif %} · {{ report.get_report_type_display }} · {{ report.get_report_format_display }} · {{ report.created_at|date:"M j, Y g:i A" }}</small>
+          </div>
+          <div class="reports-history-actions">
+            {% if report.file %}
+              <a class="secondary-action reports-download-link" href="{% url 'reports:download' report_id=report.pk %}">
+                Download {{ report.report_format|upper }}
+              </a>
+            {% else %}
+              <span class="reports-missing-file">File unavailable</span>
+            {% endif %}
+            <form method="post" action="{% url 'reports:rename' report_id=report.pk %}" class="reports-history-rename">
+              {% csrf_token %}
+              <input type="text" name="title" value="{{ report.title }}" maxlength="255" required aria-label="Rename {{ report.title }}">
+              <button class="secondary-action" type="submit">Rename</button>
+            </form>
+            <form method="post" action="{% url 'reports:regenerate' report_id=report.pk %}">
+              {% csrf_token %}
+              <button class="secondary-action" type="submit">Regenerate</button>
+            </form>
+            <form method="post" action="{% url 'reports:delete' report_id=report.pk %}" data-report-confirm="Delete this report and its generated file?">
+              {% csrf_token %}
+              <button class="secondary-action" type="submit">Delete</button>
+            </form>
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="reports-empty-note">Generated reports will appear here.</p>
+  {% endif %}
+</section>
+
+{{ report_defaults|json_script:"report-default-sections" }}
+{% endblock %}

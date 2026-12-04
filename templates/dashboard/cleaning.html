@@ -1,0 +1,290 @@
+{% extends "dashboard/layout.html" %}
+{% load static %}
+
+{% block title %}Data Cleaning | DataPilot AI{% endblock %}
+
+{% block dashboard_content %}
+<section class="dashboard-welcome cleaning-heading">
+  <div>
+    <p class="dashboard-eyebrow">DATA PREPARATION</p>
+    <h1>Data Cleaning</h1>
+    <p>Review data quality, propose changes, and save a separate cleaned copy.</p>
+  </div>
+  {% if selected_dataset %}
+    <a class="text-link" href="{% url 'datasets:detail' pk=selected_dataset.pk %}">View original dataset →</a>
+  {% endif %}
+</section>
+
+{% if datasets %}
+  <section class="cleaning-toolbar content-card">
+    <div>
+      <label for="cleaning-dataset">Choose a dataset</label>
+      <p>Only datasets in your account are listed.</p>
+    </div>
+    <form method="get" action="{% url 'dashboard:cleaning' %}">
+      <select id="cleaning-dataset" name="dataset" data-dataset-select>
+        {% for dataset in datasets %}
+          <option value="{{ dataset.pk }}" {% if selected_dataset.pk == dataset.pk %}selected{% endif %}>
+            {{ dataset.name }} · {{ dataset.row_count }} rows
+          </option>
+        {% endfor %}
+      </select>
+    </form>
+  </section>
+
+  {% if service_error %}
+    <div class="cleaning-error" role="alert">{{ service_error }}</div>
+  {% endif %}
+
+  {% if quality %}
+    <section class="cleaning-section" aria-labelledby="quality-title">
+      <div class="cleaning-section-heading">
+        <div>
+          <p class="dashboard-eyebrow">ASSESSMENT</p>
+          <h2 id="quality-title">Data quality summary</h2>
+        </div>
+        <span class="cleaning-dataset-format">{{ selected_dataset.get_file_format_display }}</span>
+      </div>
+      <div class="quality-grid">
+        <article class="quality-card"><span>COMPLETENESS</span><strong>{{ quality.completeness }}%</strong><small>Non-missing cells</small></article>
+        <article class="quality-card"><span>MISSING VALUES</span><strong>{{ quality.missing_values }}</strong><small>{{ quality.missing_percentage }}% of cells</small></article>
+        <article class="quality-card"><span>DUPLICATE ROWS</span><strong>{{ quality.duplicate_rows }}</strong><small>Exact row matches</small></article>
+        <article class="quality-card"><span>EMPTY ROWS / COLUMNS</span><strong>{{ quality.empty_rows }} / {{ quality.empty_columns|length }}</strong><small>Fully blank</small></article>
+        <article class="quality-card"><span>TYPE CANDIDATES</span><strong>{{ quality.type_conversion_candidates }}</strong><small>Review before converting</small></article>
+      </div>
+      <div class="content-card quality-details">
+        <div class="card-title-row">
+          <div><h2>Column-level findings</h2><p>{{ quality.row_count }} rows · {{ quality.column_count }} columns</p></div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table cleaning-table">
+            <thead><tr><th>Column</th><th>Type</th><th>Missing</th><th>Whitespace</th><th>Category variants</th><th>IQR outliers</th><th>Type suggestion</th></tr></thead>
+            <tbody>
+              {% for column in quality.columns %}
+                <tr>
+                  <td>{{ column.name }}</td>
+                  <td>{{ column.data_type }}</td>
+                  <td>{{ column.missing_values }}</td>
+                  <td>{{ column.whitespace_values }}</td>
+                  <td>{% if column.inconsistent_categories %}{{ column.inconsistent_categories|length }} groups{% else %}—{% endif %}</td>
+                  <td>{{ column.outliers }}</td>
+                  <td>{{ column.suggested_type|default:"—" }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="cleaning-section" aria-labelledby="original-preview-title">
+      <div class="cleaning-section-heading">
+        <div><p class="dashboard-eyebrow">SOURCE DATA</p><h2 id="original-preview-title">Original dataset preview</h2></div>
+        <span class="cleaning-muted">First 10 rows · Original file is never overwritten</span>
+      </div>
+      {% if selected_dataset.preview_columns and selected_dataset.preview_data %}
+        <div class="content-card cleaning-preview-table table-wrap">
+          <table class="data-table preview-table">
+            <thead><tr>{% for column in selected_dataset.preview_columns %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+            <tbody>
+              {% for row in selected_dataset.preview_data %}
+                <tr>{% for value in row %}<td>{% if value is None %}<span class="null-cell">—</span>{% else %}{{ value }}{% endif %}</td>{% endfor %}</tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="content-card cleaning-inline-empty">No saved preview is available for this dataset.</div>
+      {% endif %}
+    </section>
+
+    <section class="cleaning-workflow-grid cleaning-section">
+      <article class="content-card cleaning-action-card">
+        <div class="cleaning-card-heading">
+          <span class="cleaning-action-icon" aria-hidden="true">✦</span>
+          <div><h2>Automatic recommendations</h2><p>Build a reviewable plan from measured data quality.</p></div>
+        </div>
+        <p class="cleaning-note">Empty rows/columns, duplicates, and whitespace may be proposed. Missing-value treatments and outliers are recommendations only; nothing is changed until you preview and apply.</p>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="dataset_id" value="{{ selected_dataset.pk }}">
+          <input type="hidden" name="action" value="recommend">
+          <button class="primary-action" type="submit">Generate cleaning plan</button>
+        </form>
+        {% if recommendations %}
+          <div class="recommendation-list">
+            <h3>Review recommendations</h3>
+            <ul>{% for recommendation in recommendations %}<li>{{ recommendation.message }}</li>{% endfor %}</ul>
+          </div>
+        {% endif %}
+      </article>
+
+      <article class="content-card cleaning-action-card">
+        <div class="cleaning-card-heading">
+          <span class="cleaning-action-icon cleaning-action-icon-manual" aria-hidden="true">⚙</span>
+          <div><h2>Manual cleaning</h2><p>Add a specific operation to your proposed plan.</p></div>
+        </div>
+        <form method="post" class="manual-cleaning-form" data-manual-cleaning-form>
+          {% csrf_token %}
+          <input type="hidden" name="dataset_id" value="{{ selected_dataset.pk }}">
+          <input type="hidden" name="action" value="add_operation">
+          <label for="cleaning-operation">Operation</label>
+          <select id="cleaning-operation" name="operation" data-operation-select>
+            {% for value, label in operation_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+          </select>
+          <label for="cleaning-column" data-operation-column-label>Column <span>(leave unselected for all columns where supported)</span></label>
+          <select id="cleaning-column" name="column_index" data-operation-field="column">
+            <option value="">All / not applicable</option>
+            {% for column in column_quality %}
+              <option value="{{ column.index }}">{{ column.name }} · {{ column.data_type }}</option>
+            {% endfor %}
+          </select>
+          <div class="cleaning-form-options" data-operation-field="custom">
+            <label for="custom-value">Custom fill value</label><input id="custom-value" name="custom_value" type="text">
+          </div>
+          <div class="cleaning-form-options" data-operation-field="case">
+            <label for="text-case">Text case</label><select id="text-case" name="case"><option value="lower">lowercase</option><option value="upper">UPPERCASE</option><option value="title">Title Case</option></select>
+          </div>
+          <div class="cleaning-form-options cleaning-two-fields" data-operation-field="replace">
+            <div><label for="old-value">Find value</label><input id="old-value" name="old_value" type="text"></div>
+            <div><label for="new-value">Replace with</label><input id="new-value" name="new_value" type="text"></div>
+          </div>
+          <div class="cleaning-form-options" data-operation-field="rename">
+            <label for="new-name">New column name</label><input id="new-name" name="new_name" type="text" maxlength="255">
+          </div>
+          <div class="cleaning-form-options" data-operation-field="type">
+            <label for="target-type">Target type</label><select id="target-type" name="target_type"><option value="string">Text</option><option value="integer">Integer</option><option value="float">Decimal number</option><option value="date">Date</option><option value="boolean">Boolean</option></select>
+          </div>
+          <div class="cleaning-form-options" data-operation-field="keep">
+            <label for="duplicate-keep">Keep duplicate occurrence</label><select id="duplicate-keep" name="keep"><option value="first">First</option><option value="last">Last</option></select>
+          </div>
+          <button class="secondary-button" type="submit">Add operation</button>
+        </form>
+      </article>
+    </section>
+
+    <section class="content-card cleaning-plan-card cleaning-section">
+      <div class="cleaning-section-heading">
+        <div><p class="dashboard-eyebrow">PROPOSED CHANGES</p><h2>Cleaning plan</h2></div>
+        {% if operations %}<span class="cleaning-count">{{ operations|length }} operation{{ operations|length|pluralize }}</span>{% endif %}
+      </div>
+      {% if operations %}
+        <ol class="cleaning-operation-list">
+          {% for operation in operations %}
+            <li>
+              <span><strong>{{ operation.action|title }}</strong>{% if operation.column_name %}<small>{{ operation.column_name }}</small>{% endif %}</span>
+              <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="dataset_id" value="{{ selected_dataset.pk }}">
+                <input type="hidden" name="action" value="remove_operation">
+                <input type="hidden" name="operation_index" value="{{ forloop.counter0 }}">
+                <button class="text-button" type="submit" aria-label="Remove operation {{ forloop.counter }}">Remove</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ol>
+        <div class="cleaning-plan-actions">
+          <form method="post">
+            {% csrf_token %}<input type="hidden" name="dataset_id" value="{{ selected_dataset.pk }}"><input type="hidden" name="action" value="preview">
+            <button class="secondary-button" type="submit">Preview changes</button>
+          </form>
+          {% if preview %}
+            <form method="post" data-confirm="Apply these reviewed changes to a separate cleaned copy? The original dataset will remain unchanged.">
+              {% csrf_token %}<input type="hidden" name="dataset_id" value="{{ selected_dataset.pk }}"><input type="hidden" name="action" value="apply">
+              <button class="primary-action" type="submit">Apply cleaning</button>
+            </form>
+          {% endif %}
+          <form method="post">
+            {% csrf_token %}<input type="hidden" name="dataset_id" value="{{ selected_dataset.pk }}"><input type="hidden" name="action" value="reset">
+            <button class="text-button" type="submit">Reset changes</button>
+          </form>
+        </div>
+      {% else %}
+        <p class="cleaning-inline-empty">No proposed changes yet. Generate an automatic plan or add manual operations.</p>
+      {% endif %}
+    </section>
+
+    {% if preview %}
+      <section class="cleaning-section" aria-labelledby="comparison-title">
+        <div class="cleaning-section-heading">
+          <div><p class="dashboard-eyebrow">REVIEW BEFORE APPLYING</p><h2 id="comparison-title">Before and after comparison</h2></div>
+          <span class="affected-cells">{{ preview.affected_cells }} affected cell{{ preview.affected_cells|pluralize }}</span>
+        </div>
+        <div class="comparison-grid">
+          <article class="content-card comparison-card">
+            <h3>Original</h3>
+            <dl>
+              <div><dt>Rows</dt><dd>{{ preview.before.row_count }}</dd></div>
+              <div><dt>Columns</dt><dd>{{ preview.before.column_count }}</dd></div>
+              <div><dt>Missing values</dt><dd>{{ preview.before.missing_values }}</dd></div>
+              <div><dt>Duplicate rows</dt><dd>{{ preview.before.duplicate_rows }}</dd></div>
+              <div><dt>Completeness</dt><dd>{{ preview.before.completeness }}%</dd></div>
+            </dl>
+          </article>
+          <article class="content-card comparison-card comparison-after">
+            <h3>After proposed changes</h3>
+            <dl>
+              <div><dt>Rows</dt><dd>{{ preview.after.row_count }}</dd></div>
+              <div><dt>Columns</dt><dd>{{ preview.after.column_count }}</dd></div>
+              <div><dt>Missing values</dt><dd>{{ preview.after.missing_values }}</dd></div>
+              <div><dt>Duplicate rows</dt><dd>{{ preview.after.duplicate_rows }}</dd></div>
+              <div><dt>Completeness</dt><dd>{{ preview.after.completeness }}%</dd></div>
+            </dl>
+          </article>
+        </div>
+        <div class="comparison-grid comparison-previews">
+          <article class="content-card cleaning-preview-card">
+            <h3>Original preview</h3>
+            <div class="table-wrap">
+              <table class="data-table preview-table">
+                <thead><tr>{% for column in preview.before.columns %}<th>{{ column.name }}</th>{% endfor %}</tr></thead>
+                <tbody>{% for row in preview.original_preview %}<tr>{% for value in row %}<td>{% if value is None %}—{% else %}{{ value }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+              </table>
+            </div>
+          </article>
+          <article class="content-card cleaning-preview-card">
+            <h3>Proposed preview</h3>
+            <div class="table-wrap">
+              <table class="data-table preview-table">
+                <thead><tr>{% for column in preview.after.columns %}<th>{{ column.name }}</th>{% endfor %}</tr></thead>
+                <tbody>{% for row in preview.cleaned_preview %}<tr>{% for value in row %}<td>{% if value is None %}—{% else %}{{ value }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+        <article class="content-card performed-operations">
+          <h3>Operations in this preview</h3>
+          <ul>{% for operation in preview.operations_performed %}<li>{{ operation.description }} · {{ operation.affected_cells }} cells affected</li>{% endfor %}</ul>
+        </article>
+      </section>
+    {% endif %}
+
+    {% if cleaned_dataset %}
+      <section class="content-card cleaned-success-card" role="status">
+        <div><p class="dashboard-eyebrow">CLEANED COPY SAVED</p><h2>Cleaned copy of {{ cleaned_dataset.original_dataset.name }}</h2><p>Your uploaded original remains unchanged.</p></div>
+        <a class="primary-action" href="{% url 'dashboard:cleaned_download' pk=cleaned_dataset.pk %}">Download cleaned dataset</a>
+      </section>
+    {% endif %}
+
+    {% if cleaned_versions %}
+      <section class="content-card cleaned-versions-card">
+        <h2>Saved cleaned datasets</h2>
+        <ul>
+          {% for version in cleaned_versions %}
+            <li><span>Created {{ version.created_at|date:"M j, Y · g:i A" }}</span><a href="{% url 'dashboard:cleaned_download' pk=version.pk %}">Download cleaned CSV</a></li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+  {% endif %}
+{% else %}
+  <section class="content-card dataset-empty-card cleaning-empty-state">
+    <span class="empty-illustration" aria-hidden="true">⌁</span>
+    <h2>No datasets to clean yet</h2>
+    <p>Upload a CSV or Excel dataset first. Your uploaded file will remain unchanged while you work on a cleaned copy.</p>
+    <a class="primary-action" href="{% url 'datasets:upload' %}">Upload a dataset</a>
+  </section>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}{{ block.super }}<script src="{% static 'js/cleaning.js' %}" defer></script>{% endblock %}

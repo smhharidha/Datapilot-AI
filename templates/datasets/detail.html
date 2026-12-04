@@ -1,0 +1,88 @@
+{% extends "dashboard/layout.html" %}
+
+{% block title %}{{ dataset.name }} | DataPilot AI{% endblock %}
+
+{% block dashboard_content %}
+<section class="dashboard-welcome dataset-page-heading">
+  <div>
+    <p class="dashboard-eyebrow">DATASET DETAILS</p>
+    <h1>{{ dataset.name }} <span class="{{ dataset.display_status_class }}">{{ dataset.display_status_label }}</span></h1>
+    <p>{{ dataset.description|default:"No description provided." }}</p>
+  </div>
+  <a class="text-link dataset-back-link" href="{% url 'datasets:list' %}">← My datasets</a>
+</section>
+
+<section class="dataset-metadata-grid" aria-label="Dataset information">
+  <article class="dataset-meta-card"><span>FILE</span><strong>{{ dataset.original_file_name }}</strong><small>{{ dataset.get_file_format_display }} · {{ dataset.file_size|filesizeformat }}</small></article>
+  <article class="dataset-meta-card"><span>ORIGINAL ROWS</span><strong>{{ dataset.row_count }}</strong><small>Rows in uploaded dataset</small>
+    {% if latest_cleaned_dataset %}
+      {% if dataset.latest_cleaned_row_count != None %}
+        <small>{{ dataset.latest_cleaned_row_count }} rows in latest cleaned copy</small>
+      {% else %}
+        <small>Cleaned row count unavailable</small>
+      {% endif %}
+    {% endif %}
+  </article>
+  <article class="dataset-meta-card"><span>COLUMNS</span><strong>{{ dataset.column_count }}</strong><small>Fields detected</small></article>
+  <article class="dataset-meta-card"><span>UPLOADED</span><strong>{{ dataset.uploaded_at|date:"M j, Y" }}</strong><small>{{ dataset.uploaded_at|date:"g:i A" }}</small></article>
+</section>
+
+{% if latest_cleaned_dataset %}
+  <section class="content-card cleaned-versions-card">
+    <div class="card-title-row">
+      <div>
+        <p class="dashboard-eyebrow">CLEANING HISTORY</p>
+        <h2>Latest cleaned dataset</h2>
+        <p>Created {{ latest_cleaned_dataset.created_at|date:"M j, Y · g:i A" }}</p>
+      </div>
+    </div>
+    <div class="cleaned-version-actions">
+      <a class="primary-action" href="{% url 'dashboard:cleaned_download' pk=latest_cleaned_dataset.pk %}">Download latest CSV</a>
+      <a class="text-link" href="{% url 'dashboard:cleaning' %}?dataset={{ dataset.pk }}&amp;cleaned={{ latest_cleaned_dataset.pk }}">View cleaning details</a>
+    </div>
+    <details class="cleaning-history">
+      <summary>All cleaned versions ({{ cleaned_versions|length }})</summary>
+      <ul>
+        {% for version in cleaned_versions %}
+          <li>
+            <span>Version {{ forloop.counter }} · {{ version.created_at|date:"M j, Y · g:i A" }}</span>
+            <a href="{% url 'dashboard:cleaned_download' pk=version.pk %}">Download CSV</a>
+          </li>
+        {% endfor %}
+      </ul>
+    </details>
+  </section>
+{% endif %}
+
+<section class="content-card dataset-preview-card">
+  <div class="card-title-row">
+    <div>
+      <h2>Data preview</h2>
+      <p>Showing up to 10 rows{% if dataset.selected_worksheet %} from worksheet “{{ dataset.selected_worksheet }}”{% endif %}.</p>
+    </div>
+    <span class="preview-count">{{ dataset.row_count }} total rows</span>
+  </div>
+  {% if dataset.preview_columns and dataset.preview_data %}
+    <div class="table-wrap">
+      <table class="data-table preview-table">
+        <thead><tr>{% for column in dataset.preview_columns %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for row in dataset.preview_data %}
+            <tr>{% for value in row %}<td>{% if value is None %}<span class="null-cell">—</span>{% else %}{{ value }}{% endif %}</td>{% endfor %}</tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state"><strong>Preview unavailable</strong><p>This dataset was saved before preview support was added.</p></div>
+  {% endif %}
+</section>
+
+<section class="dataset-detail-actions">
+  <a class="secondary-action" href="{% url 'dashboard:visualizations' %}?dataset={{ dataset.pk }}">Create a visualization</a>
+  <form method="post" action="{% url 'datasets:delete' pk=dataset.pk %}" data-confirm="Delete this dataset and its uploaded file? This cannot be undone.">
+    {% csrf_token %}
+    <button class="danger-action" type="submit">Delete dataset</button>
+  </form>
+</section>
+{% endblock %}

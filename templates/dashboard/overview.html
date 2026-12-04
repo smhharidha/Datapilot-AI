@@ -1,0 +1,139 @@
+{% extends "dashboard/layout.html" %}
+
+{% block title %}Overview | DataPilot AI{% endblock %}
+
+{% block dashboard_content %}
+<section class="dashboard-welcome">
+  <div>
+    <p class="dashboard-eyebrow">YOUR WORKSPACE</p>
+    <h1>Good to see you, {{ display_name }} <span class="wave">✦</span></h1>
+    <p>Here’s an overview of your data workspace.</p>
+  </div>
+  <a class="primary-action" href="{% url 'datasets:upload' %}"><span aria-hidden="true">＋</span> Upload dataset</a>
+</section>
+
+<section class="stats-grid" aria-label="Workspace summary">
+  <article class="stat-card">
+    <div class="stat-top"><span class="stat-icon stat-indigo">▤</span><span class="stat-label">TOTAL DATASETS</span></div>
+    <strong class="stat-value">{{ total_datasets }}</strong>
+    <span class="stat-note">Datasets in your workspace</span>
+  </article>
+  <article class="stat-card">
+    <div class="stat-top"><span class="stat-icon stat-green">✓</span><span class="stat-label">CLEANED DATASETS</span></div>
+    <strong class="stat-value">{{ cleaned_datasets }}</strong>
+    <span class="stat-note">Ready for analysis</span>
+  </article>
+  <article class="stat-card">
+    <div class="stat-top"><span class="stat-icon stat-violet">⌁</span><span class="stat-label">COMPLETED ANALYSES</span></div>
+    <strong class="stat-value">{{ completed_analyses }}</strong>
+    <span class="stat-note">Completed explorations</span>
+  </article>
+  <article class="stat-card">
+    <div class="stat-top"><span class="stat-icon stat-amber">▧</span><span class="stat-label">GENERATED REPORTS</span></div>
+    <strong class="stat-value">{{ generated_reports }}</strong>
+    <span class="stat-note">Reports created by you</span>
+  </article>
+  <article class="stat-card">
+    <div class="stat-top"><span class="stat-icon stat-violet">▥</span><span class="stat-label">SAVED VISUALIZATIONS</span></div>
+    <strong class="stat-value">{{ saved_visualizations }}</strong>
+    <span class="stat-note">Charts saved by you</span>
+  </article>
+  <article class="stat-card">
+    <div class="stat-top"><span class="stat-icon stat-indigo">✧</span><span class="stat-label">AI CONVERSATIONS</span></div>
+    <strong class="stat-value">{{ ai_conversations }}</strong>
+    <span class="stat-note">Saved assistant conversations</span>
+  </article>
+</section>
+
+<section class="dashboard-grid">
+  <article class="content-card recent-card">
+    <div class="card-title-row">
+      <div><h2>Recent datasets</h2><p>Your latest data files</p></div>
+      <a href="{% url 'datasets:list' %}" class="text-link">View all <span aria-hidden="true">→</span></a>
+    </div>
+    {% if recent_datasets %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Dataset</th><th>Status</th><th>Added</th></tr></thead>
+          <tbody>
+            {% for dataset in recent_datasets %}
+              <tr><td><span class="file-mark">▤</span>{{ dataset.name }}</td><td><span class="table-status">{{ dataset.get_status_display }}</span></td><td>{{ dataset.uploaded_at|date:"M j, Y" }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <span class="empty-illustration" aria-hidden="true">▤</span>
+        <strong>No datasets yet</strong>
+        <p>When you add a dataset, it will show up here.</p>
+        <a href="{% url 'datasets:list' %}">Explore datasets <span aria-hidden="true">→</span></a>
+      </div>
+    {% endif %}
+  </article>
+
+  <article class="content-card recent-card">
+    <div class="card-title-row">
+      <div><h2>Recent reports</h2><p>Your latest generated reports</p></div>
+      <a href="{% url 'reports:workspace' %}" class="text-link">View all <span aria-hidden="true">→</span></a>
+    </div>
+    {% if recent_reports %}
+      <ul class="report-list">
+        {% for report in recent_reports %}
+          <li><span class="report-icon">▧</span><span class="report-details"><a href="{% url 'reports:workspace' %}"><strong>{{ report.title }}</strong></a><small>{{ report.created_at|date:"M j, Y" }}</small></span><span class="report-arrow" aria-hidden="true">→</span></li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="empty-state compact-empty">
+        <span class="empty-illustration" aria-hidden="true">▧</span>
+        <strong>No reports yet</strong>
+        <p>Your reports will appear here after you complete an analysis.</p>
+      </div>
+    {% endif %}
+  </article>
+</section>
+
+<section class="content-card recent-visualizations-card">
+  <div class="card-title-row">
+    <div><h2>Recent visualizations</h2><p>Your saved charts, ready to reopen.</p></div>
+    <a href="{% url 'dashboard:visualizations' %}" class="text-link">Create or view charts <span aria-hidden="true">→</span></a>
+  </div>
+  {% if recent_visualizations %}
+    <ul class="report-list">
+      {% for visualization in recent_visualizations %}
+        <li>
+          <span class="report-icon">▥</span>
+          <span class="report-details">
+            <strong>{{ visualization.name }}</strong>
+            <small>{{ visualization.dataset.name }} · {{ visualization.get_chart_type_display }}</small>
+          </span>
+          <a class="report-arrow" href="{% url 'dashboard:visualizations' %}?saved={{ visualization.pk }}" aria-label="Open {{ visualization.name }}">→</a>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="empty-state compact-empty">
+      <span class="empty-illustration" aria-hidden="true">▥</span>
+      <strong>No saved visualizations yet</strong>
+      <p>Charts you save will appear here. Creating charts does not change analysis or report totals.</p>
+    </div>
+  {% endif %}
+</section>
+
+<section class="getting-started content-card">
+  <div class="getting-copy">
+    <span class="getting-icon" aria-hidden="true">✦</span>
+    <div>
+      <p class="dashboard-eyebrow">GETTING STARTED</p>
+      <h2>Your next insight starts with a dataset.</h2>
+      <p>Upload data, clean it, explore patterns, and build interactive visualizations.</p>
+      <a class="secondary-action" href="{% url 'datasets:upload' %}">Upload your first dataset <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+  <div class="getting-steps" aria-label="Getting started steps">
+    <div><span class="step-number">01</span><span>Bring in your data</span><span class="step-tag">AVAILABLE</span></div>
+    <div><span class="step-number">02</span><span>Explore key patterns</span><span class="step-tag">AVAILABLE</span></div>
+    <div><span class="step-number">03</span><span>Download a report</span><span class="step-tag">AVAILABLE</span></div>
+  </div>
+</section>
+{% endblock %}

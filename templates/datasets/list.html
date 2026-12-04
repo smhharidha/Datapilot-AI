@@ -1,0 +1,57 @@
+{% extends "dashboard/layout.html" %}
+
+{% block title %}My Datasets | DataPilot AI{% endblock %}
+
+{% block dashboard_content %}
+<section class="dashboard-welcome dataset-page-heading">
+  <div>
+    <p class="dashboard-eyebrow">YOUR WORKSPACE</p>
+    <h1>My datasets</h1>
+    <p>Manage your uploaded files and review their previews.</p>
+  </div>
+  <a class="primary-action" href="{% url 'datasets:upload' %}"><span aria-hidden="true">＋</span> Upload dataset</a>
+</section>
+
+{% if page_obj.object_list %}
+  <section class="dataset-list" aria-label="Your datasets">
+    {% for dataset in page_obj %}
+      <article class="dataset-list-card">
+        <span class="dataset-file-icon" aria-hidden="true">▤</span>
+        <div class="dataset-list-details">
+          <a href="{% url 'datasets:detail' pk=dataset.pk %}">{{ dataset.name }}</a>
+          <p>{{ dataset.original_file_name }} · {{ dataset.get_file_format_display }} · {{ dataset.file_size|filesizeformat }}</p>
+          {% if dataset.description %}<p class="dataset-list-description">{{ dataset.description }}</p>{% endif %}
+          <span class="{{ dataset.display_status_class }}">{{ dataset.display_status_label }}</span>
+        </div>
+        <span class="dataset-row-count">
+          <span>{{ dataset.row_count }} original rows</span>
+          {% if dataset.latest_cleaned_version %}
+            {% if dataset.latest_cleaned_row_count != None %}
+              <span>{{ dataset.latest_cleaned_row_count }} cleaned rows</span>
+            {% else %}
+              <span>Cleaned row count unavailable</span>
+            {% endif %}
+          {% endif %}
+        </span>
+        <span class="dataset-date">{{ dataset.uploaded_at|date:"M j, Y" }}</span>
+        <a class="dataset-open-link" href="{% url 'datasets:detail' pk=dataset.pk %}" aria-label="View {{ dataset.name }}">View <span aria-hidden="true">→</span></a>
+      </article>
+    {% endfor %}
+  </section>
+
+  {% if page_obj.has_other_pages %}
+    <nav class="dataset-pagination" aria-label="Dataset pages">
+      {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">← Previous</a>{% endif %}
+      <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+      {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Next →</a>{% endif %}
+    </nav>
+  {% endif %}
+{% else %}
+  <section class="dataset-empty-card content-card">
+    <span class="empty-illustration" aria-hidden="true">▤</span>
+    <h2>No datasets yet</h2>
+    <p>Upload a CSV or Excel workbook to see it in your workspace.</p>
+    <a class="primary-action" href="{% url 'datasets:upload' %}"><span aria-hidden="true">＋</span> Upload your first dataset</a>
+  </section>
+{% endif %}
+{% endblock %}
